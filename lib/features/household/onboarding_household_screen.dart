@@ -1,0 +1,218 @@
+import 'dart:ui';
+
+import 'package:flutter/material.dart';
+
+import '../../core/constants/app_colors.dart';
+import '../../core/widgets/app_button.dart';
+import '../../core/widgets/app_modal.dart';
+import '../../core/widgets/app_page_route.dart';
+import '../../core/widgets/app_section_card.dart';
+import '../../core/widgets/custom_text_field.dart';
+import '../dashboard/dashboard_screen.dart';
+
+/// Household onboarding (Figma node 127:2): the dashboard shell with a
+/// blurred scrim and the «Налаштуйте домогосподарство» modal on top.
+class HouseholdOnboardingScreen extends StatefulWidget {
+  const HouseholdOnboardingScreen({super.key});
+
+  @override
+  State<HouseholdOnboardingScreen> createState() =>
+      _HouseholdOnboardingScreenState();
+}
+
+class _HouseholdOnboardingScreenState extends State<HouseholdOnboardingScreen> {
+  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _codeController = TextEditingController();
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _codeController.dispose();
+    super.dispose();
+  }
+
+  void _openDashboard(String householdName) {
+    Navigator.of(context).pushReplacement(
+      AppPageRoute(
+        builder: (_) => DashboardScreen(householdName: householdName),
+      ),
+    );
+  }
+
+  void _onCreate() {
+    final String name = _nameController.text.trim();
+    if (name.isEmpty) return;
+    _openDashboard(name);
+  }
+
+  void _onJoin() {
+    if (_codeController.text.trim().isEmpty) return;
+    _openDashboard('Сім’я Данилюк');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        const IgnorePointer(child: DashboardScreen()),
+        ClipRect(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+            child: Container(color: Colors.black.withValues(alpha: 0.4)),
+          ),
+        ),
+        Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: AppModal(
+              title: 'Налаштуйте домогосподарство',
+              subtitle: 'Створіть новий простір або приєднайтеся до родини за запрошенням.',
+              icon: '⌂',
+              width: 768,
+              bodyColor: AppColors.background,
+              child: _SetupSections(
+                nameController: _nameController,
+                codeController: _codeController,
+                onCreate: _onCreate,
+                onJoin: _onJoin,
+                onNameChanged: (_) => setState(() {}),
+                onCodeChanged: (_) => setState(() {}),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SetupSections extends StatelessWidget {
+  const _SetupSections({
+    required this.nameController,
+    required this.codeController,
+    required this.onCreate,
+    required this.onJoin,
+    required this.onNameChanged,
+    required this.onCodeChanged,
+  });
+
+  final TextEditingController nameController;
+  final TextEditingController codeController;
+  final VoidCallback onCreate;
+  final VoidCallback onJoin;
+  final ValueChanged<String> onNameChanged;
+  final ValueChanged<String> onCodeChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget createSection = AppSectionCard(
+      eyebrow: 'Адміністратор',
+      eyebrowColor: AppColors.primary,
+      title: 'Створити домогосподарство',
+      description: 'Додайте назву, а учасників запросите пізніше.',
+      child: _SectionForm(
+        controller: nameController,
+        labelText: 'Назва домогосподарства',
+        hintText: 'Наприклад, Сім’я Данилюк',
+        buttonLabel: 'Створити',
+        onChanged: onNameChanged,
+        onPressed: nameController.text.trim().isEmpty ? null : onCreate,
+      ),
+    );
+
+    final Widget joinSection = AppSectionCard(
+      eyebrow: 'Член родини',
+      eyebrowColor: AppColors.categoryRust,
+      title: 'Приєднатися до наявного',
+      description: 'Вставте код або повне посилання-запрошення.',
+      child: _SectionForm(
+        controller: codeController,
+        labelText: 'Код або посилання',
+        hintText: 'DANYLIUK7',
+        buttonLabel: 'Приєднатися',
+        background: AppColors.background,
+        foreground: AppColors.heading,
+        borderColor: AppColors.borderSoft,
+        onChanged: onCodeChanged,
+        onPressed: codeController.text.trim().isEmpty ? null : onJoin,
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 660) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [createSection, const SizedBox(height: 16), joinSection],
+          );
+        }
+
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: createSection),
+              const SizedBox(width: 16),
+              Expanded(child: joinSection),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _SectionForm extends StatelessWidget {
+  const _SectionForm({
+    required this.controller,
+    required this.labelText,
+    required this.hintText,
+    required this.buttonLabel,
+    required this.onChanged,
+    required this.onPressed,
+    this.background = AppColors.primary,
+    this.foreground = Colors.white,
+    this.borderColor,
+  });
+
+  final TextEditingController controller;
+  final String labelText;
+  final String hintText;
+  final String buttonLabel;
+  final ValueChanged<String> onChanged;
+  final VoidCallback? onPressed;
+  final Color background;
+  final Color foreground;
+  final Color? borderColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        CustomTextField(
+          controller: controller,
+          labelText: labelText,
+          hintText: hintText,
+          height: 40,
+          labelColor: AppColors.label,
+          textColor: AppColors.heading,
+          hintColor: AppColors.faint,
+          borderColor: AppColors.borderSoft,
+          onChanged: onChanged,
+        ),
+        const SizedBox(height: 12),
+        AppButton(
+          label: buttonLabel,
+          expand: true,
+          background: background,
+          foreground: foreground,
+          borderColor: borderColor,
+          onPressed: onPressed,
+        ),
+      ],
+    );
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "524322950825",
+    "project_id": "choremate-app-md",
+    "storage_bucket": "choremate-app-md.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:524322950825:android:d6903aa6f9564530eee3b8",
+        "android_client_info": {
+          "package_name": "com.example.chores_organizer"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC0IrEZYL8yppdwg61k70zvze8KD-rYt_g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
