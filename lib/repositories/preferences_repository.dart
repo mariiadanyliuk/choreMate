@@ -63,8 +63,6 @@ class PreferencesRepository {
 
   Future<String?> getTaskSort() => getString(_taskSortKey);
 
-  Future<void> setTaskSort(String value) => setString(_taskSortKey, value);
-
   Future<String?> getTaskView() => getString(_taskViewKey);
 
   Future<void> setTaskView(String value) => setString(_taskViewKey, value);

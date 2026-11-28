@@ -183,11 +183,6 @@ class TasksCubit extends Cubit<TasksState> {
     _preferences.setTaskFilter(value.name);
   }
 
-  void setSort(TaskSort value) {
-    emit(state.copyWith(sort: value));
-    _preferences.setTaskSort(value.name);
-  }
-
   void setViewMode(TaskViewMode value) {
     emit(state.copyWith(viewMode: value));
     _preferences.setTaskView(value.name);
