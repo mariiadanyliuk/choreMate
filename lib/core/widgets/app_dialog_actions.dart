@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'app_button.dart';
 
@@ -58,7 +58,11 @@ class AppDialogActions extends StatelessWidget {
         if (stack) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [cancel, SizedBox(height: gap), confirm],
+            children: [
+              cancel,
+              SizedBox(height: gap),
+              confirm,
+            ],
           );
         }
         return Row(

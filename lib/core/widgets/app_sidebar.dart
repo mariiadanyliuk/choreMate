@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../constants/app_colors.dart';
@@ -31,6 +31,7 @@ class AppSidebar extends StatelessWidget {
     this.userName = 'Марія Данилюк',
     this.userRole = 'Адміністратор',
     this.userInitials = 'МД',
+    this.userPhotoUrl,
     this.onUserTap,
     this.width = 260,
     this.brandHeaderHeight = 80.8,
@@ -43,6 +44,9 @@ class AppSidebar extends StatelessWidget {
   final String userName;
   final String userRole;
   final String userInitials;
+
+  /// Optional HTTPS photo of the signed-in user.
+  final String? userPhotoUrl;
 
   /// Opens the profile when the bottom user card is tapped.
   final VoidCallback? onUserTap;
@@ -88,6 +92,7 @@ class AppSidebar extends StatelessWidget {
             name: userName,
             role: userRole,
             initials: userInitials,
+            photoUrl: userPhotoUrl,
             onTap: onUserTap,
           ),
         ],
@@ -242,12 +247,14 @@ class _UserCard extends StatelessWidget {
     required this.name,
     required this.role,
     required this.initials,
+    this.photoUrl,
     this.onTap,
   });
 
   final String name;
   final String role;
   final String initials;
+  final String? photoUrl;
   final VoidCallback? onTap;
 
   @override
@@ -261,7 +268,7 @@ class _UserCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          UserAvatar(initials: initials, size: 36),
+          UserAvatar(initials: initials, size: 36, imageUrl: photoUrl),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

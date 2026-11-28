@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../constants/app_colors.dart';
@@ -88,11 +88,7 @@ class AppResultDialog extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          AppButton(
-            label: actionLabel,
-            onPressed: onAction,
-            expand: true,
-          ),
+          AppButton(label: actionLabel, onPressed: onAction, expand: true),
         ],
       ),
     );

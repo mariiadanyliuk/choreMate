@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 // Design tokens (Figma, ChoreMate).
@@ -17,7 +17,9 @@ class LinkRow extends StatelessWidget {
 
   final String prefix;
   final String action;
-  final VoidCallback onAction;
+
+  /// Null disables the action (for example while a request is in flight).
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {

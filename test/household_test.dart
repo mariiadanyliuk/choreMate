@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -59,7 +59,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Запрошення надіслано!'), findsOneWidget);
-    expect(find.text('Інструкції надіслано на klsvdn@email.ua'), findsOneWidget);
+    expect(
+      find.text('Інструкції надіслано на klsvdn@email.ua'),
+      findsOneWidget,
+    );
     expect(find.text('Готово'), findsOneWidget);
 
     await tester.tap(find.text('Готово'));

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Soft rounded pill with optional leading dot — priority and status
 /// badges on task cards, plus any future count/label pills.

@@ -1,16 +1,19 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/navigation/app_destinations.dart';
+import '../../core/session/current_user.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_modal.dart';
 import '../../core/widgets/app_page_content.dart';
 import '../../core/widgets/app_page_route.dart';
 import '../../core/widgets/app_shell.dart';
 import '../../core/widgets/user_avatar.dart';
+import '../categories/categories_screen.dart';
 import '../dashboard/dashboard_screen.dart';
+import '../history/history_screen.dart';
 import '../profile/profile_screen.dart';
 import 'invitation_confirmation_dialog.dart';
 import 'invite_member_dialog.dart';
@@ -54,13 +57,17 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
 
   void _openDashboard() {
     Navigator.of(context).pushReplacement(
-      AppPageRoute(builder: (_) => DashboardScreen(householdName: widget.householdName)),
+      AppPageRoute(
+        builder: (_) => DashboardScreen(householdName: widget.householdName),
+      ),
     );
   }
 
   void _openProfile() {
     Navigator.of(context).pushReplacement(
-      AppPageRoute(builder: (_) => ProfileScreen(householdName: widget.householdName)),
+      AppPageRoute(
+        builder: (_) => ProfileScreen(householdName: widget.householdName),
+      ),
     );
   }
 
@@ -68,6 +75,21 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
     switch (index) {
       case AppDestination.dashboard:
         _openDashboard();
+        break;
+      case AppDestination.categories:
+        Navigator.of(context).pushReplacement(
+          AppPageRoute(
+            builder: (_) =>
+                CategoriesScreen(householdName: widget.householdName),
+          ),
+        );
+        break;
+      case AppDestination.history:
+        Navigator.of(context).pushReplacement(
+          AppPageRoute(
+            builder: (_) => HistoryScreen(householdName: widget.householdName),
+          ),
+        );
         break;
       case AppDestination.profile:
         _openProfile();
@@ -123,6 +145,9 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
       destinations: appSidebarDestinations(overdueCount: 4),
       selectedIndex: AppDestination.household,
       householdName: widget.householdName,
+      userName: currentUserDisplayName,
+      userInitials: currentUserInitials,
+      userPhotoUrl: currentUserPhotoUrl,
       title: 'Домогосподарство',
       subtitle: '${widget.householdName} • ${_members.length} учасника',
       headerTrailing: AppButton(
@@ -135,10 +160,17 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (int i = 0; i < _members.length; i++) ...[
-              if (i > 0) const SizedBox(height: 12),
-              _MemberCard(member: _members[i]),
-            ],
+            ListView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: _members.length,
+              itemBuilder: (BuildContext context, int i) {
+                return Padding(
+                  padding: EdgeInsets.only(top: i == 0 ? 0 : 12),
+                  child: _MemberCard(member: _members[i]),
+                );
+              },
+            ),
             const SizedBox(height: 24),
             _InvitePanels(
               link: _inviteLink,
@@ -194,6 +226,7 @@ class _MemberCard extends StatelessWidget {
             background: AppColors.primarySoft,
             foreground: AppColors.primary,
             fontSize: 16,
+            imageUrl: currentUserPhotoFor(member.initials),
           ),
           const SizedBox(width: 16),
           Expanded(

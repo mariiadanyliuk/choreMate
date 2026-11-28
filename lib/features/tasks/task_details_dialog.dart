@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/constants/app_colors.dart';
@@ -19,12 +19,18 @@ class TaskDetailsDialog extends StatefulWidget {
     this.onEdit,
     this.onDelete,
     this.onStatusChanged,
+    this.popOnAction = true,
   });
 
   final tc.TaskData task;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
   final ValueChanged<tc.TaskStatus>? onStatusChanged;
+
+  /// When false the edit/delete buttons only invoke their callbacks and leave
+  /// navigation to the parent. [TaskDialogFlow] uses this to swap the panel
+  /// content without closing and reopening a modal route.
+  final bool popOnAction;
 
   @override
   State<TaskDetailsDialog> createState() => _TaskDetailsDialogState();
@@ -148,12 +154,20 @@ class _TaskDetailsDialogState extends State<TaskDetailsDialog> {
             cancelLabel: 'Редагувати',
             confirmLabel: 'Видалити',
             onCancel: () {
+              if (!widget.popOnAction) {
+                widget.onEdit?.call();
+                return;
+              }
               Navigator.of(context).pop();
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 widget.onEdit?.call();
               });
             },
             onConfirm: () {
+              if (!widget.popOnAction) {
+                widget.onDelete?.call();
+                return;
+              }
               Navigator.of(context).pop();
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 widget.onDelete?.call();

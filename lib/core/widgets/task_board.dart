@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../constants/app_colors.dart';
@@ -123,17 +123,23 @@ class _BoardColumn extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-        for (int i = 0; i < column.tasks.length; i++)
-          Padding(
-            padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
-            child: TaskCard(
-              task: column.tasks[i],
-              compact: true,
-              onTap: onTaskTap == null
-                  ? null
-                  : () => onTaskTap!(column.tasks[i]),
-            ),
-          ),
+        ListView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: column.tasks.length,
+          itemBuilder: (BuildContext context, int i) {
+            return Padding(
+              padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
+              child: TaskCard(
+                task: column.tasks[i],
+                compact: true,
+                onTap: onTaskTap == null
+                    ? null
+                    : () => onTaskTap!(column.tasks[i]),
+              ),
+            );
+          },
+        ),
       ],
     );
   }

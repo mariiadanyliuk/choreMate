@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/validation/validators.dart';
 import '../../core/widgets/app_dialog_actions.dart';
 import '../../core/widgets/app_modal.dart';
 import '../../core/widgets/custom_text_field.dart';
@@ -10,10 +11,7 @@ import '../../core/widgets/custom_text_field.dart';
 /// «Скасувати» / «Надіслати». Pops with the entered email so the caller can
 /// show the [AppResultDialog] confirmation.
 class InviteMemberDialog extends StatefulWidget {
-  const InviteMemberDialog({
-    super.key,
-    required this.householdName,
-  });
+  const InviteMemberDialog({super.key, required this.householdName});
 
   final String householdName;
 
@@ -22,6 +20,7 @@ class InviteMemberDialog extends StatefulWidget {
 }
 
 class _InviteMemberDialogState extends State<InviteMemberDialog> {
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _emailController = TextEditingController();
 
   @override
@@ -31,17 +30,9 @@ class _InviteMemberDialogState extends State<InviteMemberDialog> {
   }
 
   void _submit() {
-    final String email = _emailController.text.trim();
-    if (email.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Введіть email учасника'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-      return;
-    }
-    Navigator.of(context).pop(email);
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
+    Navigator.of(context).pop(_emailController.text.trim());
   }
 
   @override
@@ -54,35 +45,40 @@ class _InviteMemberDialogState extends State<InviteMemberDialog> {
       titleFontSize: 16,
       titleFontWeight: FontWeight.w600,
       onClose: () => Navigator.of(context).pop(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            'Введіть email учасника, якого хочете запросити до '
-            '«${widget.householdName}».',
-            style: GoogleFonts.inter(
-              fontSize: 14,
-              color: AppColors.subtle,
-              height: 20 / 14,
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Введіть email учасника, якого хочете запросити до '
+              '«${widget.householdName}».',
+              style: GoogleFonts.inter(
+                fontSize: 14,
+                color: AppColors.subtle,
+                height: 20 / 14,
+              ),
             ),
-          ),
-          const SizedBox(height: 16),
-          CustomTextField(
-            controller: _emailController,
-            labelText: 'Email',
-            hintText: 'member@email.ua',
-            height: 40,
-            keyboardType: TextInputType.emailAddress,
-          ),
-          const SizedBox(height: 16),
-          AppDialogActions(
-            cancelLabel: 'Скасувати',
-            confirmLabel: 'Надіслати',
-            onCancel: () => Navigator.of(context).pop(),
-            onConfirm: _submit,
-          ),
-        ],
+            const SizedBox(height: 16),
+            CustomTextField(
+              controller: _emailController,
+              labelText: 'Email',
+              hintText: 'member@email.ua',
+              height: 40,
+              keyboardType: TextInputType.emailAddress,
+              validator: emailValidator,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
+            ),
+            const SizedBox(height: 16),
+            AppDialogActions(
+              cancelLabel: 'Скасувати',
+              confirmLabel: 'Надіслати',
+              onCancel: () => Navigator.of(context).pop(),
+              onConfirm: _submit,
+            ),
+          ],
+        ),
       ),
     );
   }

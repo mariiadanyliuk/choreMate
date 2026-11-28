@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/constants/app_colors.dart';
@@ -8,10 +8,7 @@ import '../../core/widgets/task_card.dart' as tc;
 
 /// Delete confirmation modal (Figma 141:3995).
 class DeleteTaskDialog extends StatelessWidget {
-  const DeleteTaskDialog({
-    super.key,
-    required this.task,
-  });
+  const DeleteTaskDialog({super.key, required this.task});
 
   final tc.TaskData task;
 
@@ -56,7 +53,9 @@ class DeleteTaskDialog extends StatelessWidget {
                 height: 22.75 / 14,
               ),
               children: [
-                const TextSpan(text: 'Ви впевнені, що хочете видалити завдання '),
+                const TextSpan(
+                  text: 'Ви впевнені, що хочете видалити завдання ',
+                ),
                 TextSpan(
                   text: '«${task.title}»',
                   style: GoogleFonts.inter(

@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../constants/app_colors.dart';
+import '../session/current_user.dart';
 import 'app_badge.dart';
 import 'app_card.dart';
 import 'user_avatar.dart';
@@ -90,16 +91,32 @@ enum TaskViewMode { list, kanban }
 /// Toolbar status filter (Усі / Нові / У процесі / Виконані).
 enum TaskFilter { all, todo, inProgress, done }
 
+/// Task sorting available from the dashboard toolbar.
+enum TaskSort {
+  defaultOrder('За замовчуванням'),
+  dueDate('За терміном'),
+  priority('За пріоритетом'),
+  title('За назвою');
+
+  const TaskSort(this.label);
+
+  final String label;
+}
+
 class TaskCategory {
   const TaskCategory({
     required this.emoji,
     required this.name,
     required this.color,
+    this.description = '',
   });
 
   final String emoji;
   final String name;
   final Color color;
+
+  /// Optional note shown in the category dialog (Figma 140:2777).
+  final String description;
 
   @override
   bool operator ==(Object other) =>
@@ -107,10 +124,11 @@ class TaskCategory {
       other is TaskCategory &&
           other.emoji == emoji &&
           other.name == name &&
-          other.color == color;
+          other.color == color &&
+          other.description == description;
 
   @override
-  int get hashCode => Object.hash(emoji, name, color);
+  int get hashCode => Object.hash(emoji, name, color, description);
 }
 
 /// Colored category chip — emoji + name on a 9% tint of the category color.
@@ -152,6 +170,7 @@ class CategoryChip extends StatelessWidget {
 /// Immutable demo task record rendered by [TaskCard].
 class TaskData {
   const TaskData({
+    this.id = '',
     required this.title,
     required this.category,
     required this.dueDateText,
@@ -165,6 +184,8 @@ class TaskData {
     this.dueToday = false,
   });
 
+  /// Stable identifier used by the repository/BLoC CRUD operations.
+  final String id;
   final String title;
   final TaskCategory category;
   final String dueDateText;
@@ -178,6 +199,36 @@ class TaskData {
 
   /// Shown as a chip in the «На сьогодні» banner.
   final bool dueToday;
+
+  TaskData copyWith({
+    String? id,
+    String? title,
+    TaskCategory? category,
+    String? dueDateText,
+    TaskPriority? priority,
+    TaskStatus? status,
+    String? assigneeInitials,
+    String? description,
+    String? author,
+    String? createdAt,
+    String? reminder,
+    bool? dueToday,
+  }) {
+    return TaskData(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      category: category ?? this.category,
+      dueDateText: dueDateText ?? this.dueDateText,
+      priority: priority ?? this.priority,
+      status: status ?? this.status,
+      assigneeInitials: assigneeInitials ?? this.assigneeInitials,
+      description: description ?? this.description,
+      author: author ?? this.author,
+      createdAt: createdAt ?? this.createdAt,
+      reminder: reminder ?? this.reminder,
+      dueToday: dueToday ?? this.dueToday,
+    );
+  }
 }
 
 /// Soft priority badge per the design (Високий — coral, Середній — cream,
@@ -335,7 +386,11 @@ class TaskCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 StatusBadge(status: task.status, fontSize: metaSize),
                 const SizedBox(width: 8),
-                UserAvatar(initials: task.assigneeInitials, size: 28),
+                UserAvatar(
+                  initials: task.assigneeInitials,
+                  size: 28,
+                  imageUrl: currentUserPhotoFor(task.assigneeInitials),
+                ),
               ],
             ),
           ],

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../constants/app_colors.dart';
 import 'app_page_header.dart';
@@ -24,6 +24,7 @@ class AppShell extends StatefulWidget {
     this.userName = 'Марія Данилюк',
     this.userRole = 'Адміністратор',
     this.userInitials = 'МД',
+    this.userPhotoUrl,
     this.backgroundColor = AppColors.background,
     this.drawerBreakpoint = 1000,
   }) : assert(
@@ -55,6 +56,9 @@ class AppShell extends StatefulWidget {
   final String userName;
   final String userRole;
   final String userInitials;
+
+  /// Optional HTTPS photo of the signed-in user.
+  final String? userPhotoUrl;
   final Color backgroundColor;
   final double drawerBreakpoint;
 
@@ -97,6 +101,7 @@ class _AppShellState extends State<AppShell> {
           userName: widget.userName,
           userRole: widget.userRole,
           userInitials: widget.userInitials,
+          userPhotoUrl: widget.userPhotoUrl,
           onDestinationSelected: _selectDestination,
           onUserTap: widget.onUserTap == null ? null : _selectUser,
         );

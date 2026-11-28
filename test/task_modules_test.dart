@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -76,6 +76,34 @@ void main() {
     expect(find.text('Редагування завдання'), findsOneWidget);
     final Size editSize = tester.getSize(find.byType(AppModal));
     expect(editSize.width, closeTo(576, 1));
+  });
+
+  testWidgets('editing swaps in place and cancel returns to details', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1512, 982);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(const MaterialApp(home: DashboardScreen()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(TaskCard).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Редагувати'));
+    await tester.pumpAndSettle();
+
+    // The details modal was never closed: only one modal route exists and it
+    // now shows the edit form.
+    expect(find.text('Редагування завдання'), findsOneWidget);
+    expect(find.byType(AppModal), findsOneWidget);
+
+    await tester.tap(find.text('Скасувати'));
+    await tester.pumpAndSettle();
+
+    // Cancel returns to the same details modal instead of the dashboard.
+    expect(find.text('Деталі завдання'), findsOneWidget);
+    expect(find.byType(AppModal), findsOneWidget);
   });
 
   testWidgets('delete task dialog opens with 384 width and deletes', (

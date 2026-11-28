@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 // Design tokens used by icon badges across the app (Figma, ChoreMate).
 const Color badgeCreamBackground = Color(0xFFFBF3D9);

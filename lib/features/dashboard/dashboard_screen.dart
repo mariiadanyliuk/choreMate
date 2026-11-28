@@ -1,7 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../bloc/tasks_cubit.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/navigation/app_destinations.dart';
+import '../../core/session/current_user.dart';
 import '../../core/widgets/app_page_route.dart';
 import '../../core/widgets/app_sidebar.dart';
 import '../../core/widgets/app_stat_card.dart';
@@ -11,43 +14,15 @@ import '../../core/widgets/task_board.dart';
 import '../../core/widgets/task_card.dart' as tc;
 import '../../core/widgets/task_toolbar.dart';
 import '../../core/widgets/today_tasks_banner.dart';
+import '../../repositories/preferences_repository.dart';
+import '../../repositories/task_repository.dart';
+import '../categories/categories_screen.dart';
+import '../history/history_screen.dart';
 import '../household/household_screen.dart';
 import '../profile/profile_screen.dart';
 import '../tasks/delete_task_dialog.dart';
-import '../tasks/task_details_dialog.dart';
+import '../tasks/task_dialog_flow.dart';
 import '../tasks/task_form_dialog.dart';
-
-// Category tokens 
-const tc.TaskCategory _kitchen = tc.TaskCategory(
-  emoji: '🍳',
-  name: 'Кухня',
-  color: AppColors.coral,
-);
-const tc.TaskCategory _shopping = tc.TaskCategory(
-  emoji: '🛒',
-  name: 'Покупки',
-  color: AppColors.categoryRust,
-);
-const tc.TaskCategory _livingRoom = tc.TaskCategory(
-  emoji: '🛋️',
-  name: 'Вітальня',
-  color: AppColors.categoryGold,
-);
-const tc.TaskCategory _bathroom = tc.TaskCategory(
-  emoji: '🛁',
-  name: 'Ванна кімната',
-  color: AppColors.primary,
-);
-const tc.TaskCategory _yard = tc.TaskCategory(
-  emoji: '🌿',
-  name: 'Двір',
-  color: AppColors.olive,
-);
-const tc.TaskCategory _bedroom = tc.TaskCategory(
-  emoji: '🛏️',
-  name: 'Спальня',
-  color: AppColors.categoryMauve,
-);
 
 /// The dashboard app screen (list and kanban views from the Figma design).
 class DashboardScreen extends StatefulWidget {
@@ -64,132 +39,49 @@ class _DashboardScreenState extends State<DashboardScreen> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final TextEditingController _searchController = TextEditingController();
 
-  tc.TaskViewMode _viewMode = tc.TaskViewMode.list;
-  tc.TaskFilter _filter = tc.TaskFilter.all;
-  String _query = '';
+  TasksCubit? _localTasksCubit;
+  bool _tasksInitialized = false;
 
-  /// One canonical task list in the Figma order. The kanban columns and the stat cards are derived from these statuses.
-  final List<tc.TaskData> _tasks = [
-    tc.TaskData(
-      title: 'Прибрати на кухні',
-      category: _kitchen,
-      dueDateText: '2026-09-25 18:00',
-      priority: tc.TaskPriority.high,
-      status: tc.TaskStatus.todo,
-      assigneeInitials: 'МД',
-      description: 'Помити посуд, протерти поверхні, почистити плиту',
-      dueToday: true,
-    ),
-    tc.TaskData(
-      title: 'Купити продукти',
-      category: _shopping,
-      dueDateText: '2026-09-25 19:30',
-      priority: tc.TaskPriority.high,
-      status: tc.TaskStatus.overdue,
-      assigneeInitials: 'ПД',
-      dueToday: true,
-    ),
-    tc.TaskData(
-      title: 'Пропилосос у вітальні',
-      category: _livingRoom,
-      dueDateText: '2026-09-26 12:00',
-      priority: tc.TaskPriority.medium,
-      status: tc.TaskStatus.done,
-      assigneeInitials: 'ОД',
-    ),
-    tc.TaskData(
-      title: 'Замінити лампочку у ванній',
-      category: _bathroom,
-      dueDateText: '2026-09-23 17:00',
-      priority: tc.TaskPriority.medium,
-      status: tc.TaskStatus.todo,
-      assigneeInitials: 'ПД',
-    ),
-    tc.TaskData(
-      title: 'Скосити газон',
-      category: _yard,
-      dueDateText: '2026-09-28 10:00',
-      priority: tc.TaskPriority.low,
-      status: tc.TaskStatus.done,
-      assigneeInitials: 'ПД',
-    ),
-    tc.TaskData(
-      title: 'Випрати постільну білизну',
-      category: _bedroom,
-      dueDateText: '2026-09-27 10:00',
-      priority: tc.TaskPriority.medium,
-      status: tc.TaskStatus.inProgress,
-      assigneeInitials: 'МД',
-    ),
-    tc.TaskData(
-      title: 'Купити миючий засіб',
-      category: _shopping,
-      dueDateText: '2026-09-25 14:00',
-      priority: tc.TaskPriority.low,
-      status: tc.TaskStatus.done,
-      assigneeInitials: 'ОД',
-    ),
-    tc.TaskData(
-      title: 'Протерти дзеркала у ванній',
-      category: _bathroom,
-      dueDateText: '2026-09-29 16:00',
-      priority: tc.TaskPriority.low,
-      status: tc.TaskStatus.overdue,
-      assigneeInitials: 'МД',
-    ),
-    tc.TaskData(
-      title: 'Розібрати холодильник',
-      category: _kitchen,
-      dueDateText: '2026-09-22 18:00',
-      priority: tc.TaskPriority.high,
-      status: tc.TaskStatus.overdue,
-      assigneeInitials: 'МД',
-    ),
-    tc.TaskData(
-      title: 'Купити новий килим у вітальню',
-      category: _shopping,
-      dueDateText: '2026-10-05 15:00',
-      priority: tc.TaskPriority.low,
-      status: tc.TaskStatus.overdue,
-      assigneeInitials: 'МД',
-    ),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _refreshUser();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_tasksInitialized) return;
+    _tasksInitialized = true;
+    _resolveCubit().load();
+  }
+
+  TasksCubit _resolveCubit() {
+    try {
+      return context.read<TasksCubit>();
+    } catch (_) {
+      return _localTasksCubit ??= TasksCubit(
+        repository: TaskRepository(),
+        preferences: PreferencesRepository(),
+      );
+    }
+  }
+
+  /// Pulls the latest photo/name saved on the profile screen.
+  Future<void> _refreshUser() async {
+    await refreshCurrentUser();
+    if (mounted) setState(() {});
+  }
 
   @override
   void dispose() {
     _searchController.dispose();
+    _localTasksCubit?.close();
     super.dispose();
   }
 
-  int get _overdueCount =>
-      _tasks.where((t) => t.status == tc.TaskStatus.overdue).length;
-
-  int get _inProgressCount =>
-      _tasks.where((t) => t.status == tc.TaskStatus.inProgress).length;
-
-  int get _doneCount =>
-      _tasks.where((t) => t.status == tc.TaskStatus.done).length;
-
-  List<String> get _todayTitles =>
-      _tasks.where((t) => t.dueToday).map((t) => t.title).toList();
-
-  List<tc.TaskData> get _visibleTasks {
-    final String query = _query.trim().toLowerCase();
-    return _tasks.where((task) {
-      final bool matchesQuery =
-          query.isEmpty || task.title.toLowerCase().contains(query);
-      final bool matchesFilter = switch (_filter) {
-        tc.TaskFilter.all => true,
-        tc.TaskFilter.todo => task.status == tc.TaskStatus.todo,
-        tc.TaskFilter.inProgress => task.status == tc.TaskStatus.inProgress,
-        tc.TaskFilter.done => task.status == tc.TaskStatus.done,
-      };
-      return matchesQuery && matchesFilter;
-    }).toList();
-  }
-
-  List<SidebarDestination> get _destinations =>
-      appSidebarDestinations(overdueCount: _overdueCount);
+  List<SidebarDestination> _destinationsFor(int overdueCount) =>
+      appSidebarDestinations(overdueCount: overdueCount);
 
   void _closeDrawerAndRun(VoidCallback action) {
     if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
@@ -224,6 +116,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         );
       });
+    } else if (index == AppDestination.categories) {
+      _closeDrawerAndRun(() {
+        Navigator.of(context).pushReplacement(
+          AppPageRoute(
+            builder: (_) =>
+                CategoriesScreen(householdName: widget.householdName),
+          ),
+        );
+      });
+    } else if (index == AppDestination.history) {
+      _closeDrawerAndRun(() {
+        Navigator.of(context).pushReplacement(
+          AppPageRoute(
+            builder: (_) => HistoryScreen(householdName: widget.householdName),
+          ),
+        );
+      });
     }
   }
 
@@ -233,7 +142,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       child: TaskFormDialog(title: 'Нове завдання'),
     );
     if (created == null || !mounted) return;
-    setState(() => _tasks.insert(0, created));
+    await _resolveCubit().addTask(created);
+    if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -245,58 +155,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _openTask(tc.TaskData task) async {
-    tc.TaskData current = task;
+    final TasksCubit cubit = _resolveCubit();
     await showAppModal<void>(
       context,
-      child: TaskDetailsDialog(
+      child: TaskDialogFlow(
         task: task,
-        onEdit: () => _editTask(current),
-        onDelete: () => _deleteTask(current),
-        onStatusChanged: (status) {
-          final int index = _tasks.indexWhere(
-            (t) =>
-                t.title == current.title &&
-                t.dueDateText == current.dueDateText &&
-                t.category == current.category,
-          );
-          if (index < 0) return;
-          final tc.TaskData updated = tc.TaskData(
-            title: current.title,
-            category: current.category,
-            dueDateText: current.dueDateText,
-            priority: current.priority,
-            status: status,
-            assigneeInitials: current.assigneeInitials,
-            description: current.description,
-            author: current.author,
-            createdAt: current.createdAt,
-            reminder: current.reminder,
-            dueToday: current.dueToday,
-          );
-          setState(() => _tasks[index] = updated);
-          current = updated;
+        onStatusChanged: (tc.TaskData updated) => cubit.updateTask(updated),
+        onSaved: (tc.TaskData updated) async {
+          await cubit.updateTask(updated);
+          if (!mounted) return;
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              const SnackBar(
+                content: Text('Завдання оновлено'),
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
         },
+        onDeleteRequested: _deleteTask,
       ),
     );
-  }
-
-  Future<void> _editTask(tc.TaskData task) async {
-    final tc.TaskData? updated = await showAppModal<tc.TaskData>(
-      context,
-      child: TaskFormDialog(initialTask: task, title: 'Редагування завдання'),
-    );
-    if (updated == null || !mounted) return;
-    final int index = _tasks.indexOf(task);
-    if (index < 0) return;
-    setState(() => _tasks[index] = updated);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('Завдання оновлено'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
   }
 
   Future<void> _deleteTask(tc.TaskData task) async {
@@ -305,7 +184,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       child: DeleteTaskDialog(task: task),
     );
     if (confirmed != true || !mounted) return;
-    setState(() => _tasks.remove(task));
+    await _resolveCubit().deleteTask(task.id);
+    if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -318,116 +198,151 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final bool isWide = constraints.maxWidth >= 1000;
-        final Widget sidebar = AppSidebar(
-          destinations: _destinations,
-          selectedIndex: 0,
-          householdName: widget.householdName,
-          onDestinationSelected: _onDestinationSelected,
-          onUserTap: _openProfile,
-          brandHeaderHeight: 60.8,
-        );
+    final TasksCubit cubit = _resolveCubit();
 
-        return Scaffold(
-          key: _scaffoldKey,
-          backgroundColor: AppColors.background,
-          drawer: isWide
-              ? null
-              : Drawer(
-                  width: 260,
-                  backgroundColor: Colors.white,
-                  shape: const RoundedRectangleBorder(),
-                  child: sidebar,
-                ),
-          body: SafeArea(
-            top: true,
-            bottom: false,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (isWide) sidebar,
-                Expanded(
-                  child: Column(
-                    children: [
-                      AppTopBar(
-                        searchController: _searchController,
-                        onSearchChanged: (value) =>
-                            setState(() => _query = value),
-                        onAvatarTap: _openProfile,
-                        leading: isWide
-                            ? null
-                            : IconButton(
-                                onPressed: () =>
-                                    _scaffoldKey.currentState?.openDrawer(),
-                                icon: const Icon(Icons.menu_rounded),
-                                color: AppColors.label,
-                                tooltip: 'Меню',
-                              ),
-                      ),
-                      Expanded(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.all(24),
+    return BlocProvider<TasksCubit>.value(
+      value: cubit,
+      child: BlocListener<TasksCubit, TasksState>(
+        listenWhen: (TasksState previous, TasksState current) =>
+            current.error != null && current.error != previous.error,
+        listener: (BuildContext context, TasksState state) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text(state.error!),
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+          cubit.clearError();
+        },
+        child: BlocBuilder<TasksCubit, TasksState>(
+          builder: (BuildContext context, TasksState state) {
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                final bool isWide = constraints.maxWidth >= 1000;
+                final Widget sidebar = AppSidebar(
+                  destinations: _destinationsFor(state.overdueCount),
+                  selectedIndex: 0,
+                  householdName: widget.householdName,
+                  userName: currentUserDisplayName,
+                  userInitials: currentUserInitials,
+                  userPhotoUrl: currentUserPhotoUrl,
+                  onDestinationSelected: _onDestinationSelected,
+                  onUserTap: _openProfile,
+                  brandHeaderHeight: 60.8,
+                );
+
+                return Scaffold(
+                  key: _scaffoldKey,
+                  backgroundColor: AppColors.background,
+                  drawer: isWide
+                      ? null
+                      : Drawer(
+                          width: 260,
+                          backgroundColor: Colors.white,
+                          shape: const RoundedRectangleBorder(),
+                          child: sidebar,
+                        ),
+                  body: SafeArea(
+                    top: true,
+                    bottom: false,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (isWide) sidebar,
+                        Expanded(
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              _StatGrid(
-                                total: _tasks.length,
-                                inProgress: _inProgressCount,
-                                done: _doneCount,
-                                overdue: _overdueCount,
+                              AppTopBar(
+                                initials: currentUserInitials,
+                                photoUrl: currentUserPhotoUrl,
+                                searchController: _searchController,
+                                onSearchChanged: cubit.setQuery,
+                                onAvatarTap: _openProfile,
+                                leading: isWide
+                                    ? null
+                                    : IconButton(
+                                        onPressed: () => _scaffoldKey
+                                            .currentState
+                                            ?.openDrawer(),
+                                        icon: const Icon(Icons.menu_rounded),
+                                        color: AppColors.label,
+                                        tooltip: 'Меню',
+                                      ),
                               ),
-                              if (_todayTitles.isNotEmpty) ...[
-                                const SizedBox(height: 24),
-                                TodayTasksBanner(
-                                  tasks: _todayTitles,
-                                  onTaskTap: (title) {
-                                    tc.TaskData? task;
-                                    for (final tc.TaskData candidate
-                                        in _tasks) {
-                                      if (candidate.title == title) {
-                                        task = candidate;
-                                        break;
-                                      }
-                                    }
-                                    if (task != null) _openTask(task);
-                                  },
+                              Expanded(
+                                child: CustomScrollView(
+                                  slivers: [
+                                    SliverPadding(
+                                      padding: const EdgeInsets.all(24),
+                                      sliver: SliverList(
+                                        delegate: SliverChildListDelegate([
+                                          _StatGrid(
+                                            total: state.tasks.length,
+                                            inProgress: state.inProgressCount,
+                                            done: state.doneCount,
+                                            overdue: state.overdueCount,
+                                          ),
+                                          if (state.todayTitles.isNotEmpty) ...[
+                                            const SizedBox(height: 24),
+                                            TodayTasksBanner(
+                                              tasks: state.todayTitles,
+                                              onTaskTap: (title) {
+                                                tc.TaskData? task;
+                                                for (final tc.TaskData candidate
+                                                    in state.tasks) {
+                                                  if (candidate.title ==
+                                                      title) {
+                                                    task = candidate;
+                                                    break;
+                                                  }
+                                                }
+                                                if (task != null) {
+                                                  _openTask(task);
+                                                }
+                                              },
+                                            ),
+                                          ],
+                                          const SizedBox(height: 24),
+                                          TaskToolbar(
+                                            filter: state.filter,
+                                            onFilterChanged: cubit.setFilter,
+                                            viewMode: state.viewMode,
+                                            onViewModeChanged:
+                                                cubit.setViewMode,
+                                            onAddTask: _onAddTask,
+                                          ),
+                                          const SizedBox(height: 24),
+                                          if (state.viewMode ==
+                                              tc.TaskViewMode.list)
+                                            _TaskList(
+                                              tasks: state.visibleTasks,
+                                              onTaskTap: _openTask,
+                                            )
+                                          else
+                                            _KanbanView(
+                                              tasks: state.visibleTasks,
+                                              onTaskTap: _openTask,
+                                            ),
+                                        ]),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ],
-                              const SizedBox(height: 24),
-                              TaskToolbar(
-                                filter: _filter,
-                                onFilterChanged: (value) =>
-                                    setState(() => _filter = value),
-                                viewMode: _viewMode,
-                                onViewModeChanged: (value) =>
-                                    setState(() => _viewMode = value),
-                                onAddTask: _onAddTask,
                               ),
-                              const SizedBox(height: 24),
-                              if (_viewMode == tc.TaskViewMode.list)
-                                _TaskList(
-                                  tasks: _visibleTasks,
-                                  onTaskTap: _openTask,
-                                )
-                              else
-                                _KanbanView(
-                                  tasks: _visibleTasks,
-                                  onTaskTap: _openTask,
-                                ),
                             ],
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+                );
+              },
+            );
+          },
+        ),
+      ),
     );
   }
 }
@@ -509,18 +424,19 @@ class _TaskList extends StatelessWidget {
   Widget build(BuildContext context) {
     if (tasks.isEmpty) return const _EmptyTasks();
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (int i = 0; i < tasks.length; i++)
-          Padding(
-            padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
-            child: tc.TaskCard(
-              task: tasks[i],
-              onTap: onTaskTap == null ? null : () => onTaskTap!(tasks[i]),
-            ),
+    return ListView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: tasks.length,
+      itemBuilder: (BuildContext context, int i) {
+        return Padding(
+          padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
+          child: tc.TaskCard(
+            task: tasks[i],
+            onTap: onTaskTap == null ? null : () => onTaskTap!(tasks[i]),
           ),
-      ],
+        );
+      },
     );
   }
 }

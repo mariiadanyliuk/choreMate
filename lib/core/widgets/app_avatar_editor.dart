@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../constants/app_colors.dart';
@@ -21,6 +21,7 @@ class AppAvatarEditor extends StatelessWidget {
     this.avatarSize = 48,
     this.cameraSize = 24,
     this.initialsFontSize = 16,
+    this.imageUrl,
   });
 
   final String initials;
@@ -32,6 +33,9 @@ class AppAvatarEditor extends StatelessWidget {
   final double avatarSize;
   final double cameraSize;
   final double initialsFontSize;
+
+  /// Optional HTTPS photo shown instead of [initials].
+  final String? imageUrl;
 
   @override
   Widget build(BuildContext context) {
@@ -45,6 +49,7 @@ class AppAvatarEditor extends StatelessWidget {
               initials: initials,
               size: avatarSize,
               fontSize: initialsFontSize,
+              imageUrl: imageUrl,
             ),
             Positioned(
               right: -4,

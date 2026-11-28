@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../constants/app_colors.dart';
@@ -25,6 +25,9 @@ class CustomTextField extends StatelessWidget {
     this.readOnly = false,
     this.onTap,
     this.verticalPadding,
+    this.enabled = true,
+    this.validator,
+    this.autovalidateMode = AutovalidateMode.disabled,
   });
 
   final TextEditingController controller;
@@ -53,8 +56,37 @@ class CustomTextField extends StatelessWidget {
   final VoidCallback? onTap;
   final double? verticalPadding;
 
+  /// Set to false while an async request is running to block input.
+  final bool enabled;
+
+  /// Optional `Form` validator. When set, the field registers itself with the
+  /// nearest [Form] and renders the returned message under the input.
+  final FormFieldValidator<String>? validator;
+
+  /// When [validator] is set, controls when the error appears.
+  final AutovalidateMode autovalidateMode;
+
   @override
   Widget build(BuildContext context) {
+    if (validator == null) return _field();
+
+    return FormField<String>(
+      initialValue: controller.text,
+      autovalidateMode: autovalidateMode,
+      validator: (String? value) => validator!(controller.text),
+      builder: (FormFieldState<String> state) {
+        return _field(
+          errorText: state.errorText,
+          onChangedOverride: (String value) {
+            onChanged?.call(value);
+            state.didChange(value);
+          },
+        );
+      },
+    );
+  }
+
+  Widget _field({String? errorText, ValueChanged<String>? onChangedOverride}) {
     final Color border = borderColor ?? AppColors.border;
     final bool fixedHeight = height != null;
 
@@ -81,8 +113,9 @@ class CustomTextField extends StatelessWidget {
             keyboardType: keyboardType,
             maxLines: maxLines,
             readOnly: readOnly,
+            enabled: enabled,
             onTap: onTap,
-            onChanged: onChanged,
+            onChanged: onChangedOverride ?? onChanged,
             style: GoogleFonts.inter(
               fontSize: 14,
               color: textColor ?? AppColors.textPrimary,
@@ -101,23 +134,47 @@ class CustomTextField extends StatelessWidget {
               fillColor: Colors.white,
               isCollapsed: fixedHeight,
               contentPadding: fixedHeight
-                  ? EdgeInsets.symmetric(horizontal: 12, vertical: verticalPadding ?? 10)
+                  ? EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: verticalPadding ?? 10,
+                    )
                   : const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: border, width: borderWidth),
+                borderSide: BorderSide(
+                  color: errorText != null ? AppColors.dangerStrong : border,
+                  width: borderWidth,
+                ),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: border, width: borderWidth),
+                borderSide: BorderSide(
+                  color: errorText != null ? AppColors.dangerStrong : border,
+                  width: borderWidth,
+                ),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: AppColors.primary),
+                borderSide: BorderSide(
+                  color: errorText != null
+                      ? AppColors.dangerStrong
+                      : AppColors.primary,
+                ),
               ),
             ),
           ),
         ),
+        if (errorText != null && errorText.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(
+            errorText,
+            style: GoogleFonts.inter(
+              fontSize: 12,
+              color: AppColors.dangerStrong,
+              height: 16 / 12,
+            ),
+          ),
+        ],
       ],
     );
   }

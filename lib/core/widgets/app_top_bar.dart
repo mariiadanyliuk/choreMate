@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../constants/app_colors.dart';
@@ -12,6 +12,7 @@ class AppTopBar extends StatelessWidget {
     this.searchHint = 'Пошук завдань...',
     this.language = 'UA',
     this.initials = 'МД',
+    this.photoUrl,
     this.searchController,
     this.onSearchChanged,
     this.leading,
@@ -21,6 +22,9 @@ class AppTopBar extends StatelessWidget {
   final String searchHint;
   final String language;
   final String initials;
+
+  /// Optional HTTPS photo of the signed-in user.
+  final String? photoUrl;
   final TextEditingController? searchController;
   final ValueChanged<String>? onSearchChanged;
 
@@ -117,11 +121,15 @@ class AppTopBar extends StatelessWidget {
               child: InkWell(
                 onTap: onAvatarTap,
                 customBorder: const CircleBorder(),
-                child: UserAvatar(initials: initials, size: 28),
+                child: UserAvatar(
+                  initials: initials,
+                  size: 28,
+                  imageUrl: photoUrl,
+                ),
               ),
             )
           else
-            UserAvatar(initials: initials, size: 28),
+            UserAvatar(initials: initials, size: 28, imageUrl: photoUrl),
         ],
       ),
     );

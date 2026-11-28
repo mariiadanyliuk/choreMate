@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Places two fields side by side on wide screens and stacks them on narrow
 /// ones, matching the two-up rows in the task form (category/assignee,

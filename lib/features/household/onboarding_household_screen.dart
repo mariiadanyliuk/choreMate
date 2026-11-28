@@ -1,8 +1,9 @@
 import 'dart:ui';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/validation/validators.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_modal.dart';
 import '../../core/widgets/app_page_route.dart';
@@ -23,6 +24,8 @@ class HouseholdOnboardingScreen extends StatefulWidget {
 class _HouseholdOnboardingScreenState extends State<HouseholdOnboardingScreen> {
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _codeController = TextEditingController();
+  final GlobalKey<FormState> _createFormKey = GlobalKey<FormState>();
+  final GlobalKey<FormState> _joinFormKey = GlobalKey<FormState>();
 
   @override
   void dispose() {
@@ -40,49 +43,58 @@ class _HouseholdOnboardingScreenState extends State<HouseholdOnboardingScreen> {
   }
 
   void _onCreate() {
+    if (!(_createFormKey.currentState?.validate() ?? false)) return;
+
     final String name = _nameController.text.trim();
-    if (name.isEmpty) return;
     _openDashboard(name);
   }
 
   void _onJoin() {
-    if (_codeController.text.trim().isEmpty) return;
+    if (!(_joinFormKey.currentState?.validate() ?? false)) return;
+
     _openDashboard('Сім’я Данилюк');
   }
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        const IgnorePointer(child: DashboardScreen()),
-        ClipRect(
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-            child: Container(color: Colors.black.withValues(alpha: 0.4)),
+    // The surrounding Scaffold exists so a SnackBar (for example the login
+    // confirmation) is drawn above the modal stack instead of behind it.
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          const IgnorePointer(child: DashboardScreen()),
+          ClipRect(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+              child: Container(color: Colors.black.withValues(alpha: 0.4)),
+            ),
           ),
-        ),
-        Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: AppModal(
-              title: 'Налаштуйте домогосподарство',
-              subtitle: 'Створіть новий простір або приєднайтеся до родини за запрошенням.',
-              icon: '⌂',
-              width: 768,
-              bodyColor: AppColors.background,
-              child: _SetupSections(
-                nameController: _nameController,
-                codeController: _codeController,
-                onCreate: _onCreate,
-                onJoin: _onJoin,
-                onNameChanged: (_) => setState(() {}),
-                onCodeChanged: (_) => setState(() {}),
+          Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: AppModal(
+                title: 'Налаштуйте домогосподарство',
+                subtitle: 'Створіть новий простір або приєднайтеся до родини за запрошенням.',
+                icon: '⌂',
+                width: 768,
+                bodyColor: AppColors.background,
+                child: _SetupSections(
+                  nameController: _nameController,
+                  codeController: _codeController,
+                  createFormKey: _createFormKey,
+                  joinFormKey: _joinFormKey,
+                  onCreate: _onCreate,
+                  onJoin: _onJoin,
+                  onNameChanged: (_) => setState(() {}),
+                  onCodeChanged: (_) => setState(() {}),
+                ),
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -91,6 +103,8 @@ class _SetupSections extends StatelessWidget {
   const _SetupSections({
     required this.nameController,
     required this.codeController,
+    required this.createFormKey,
+    required this.joinFormKey,
     required this.onCreate,
     required this.onJoin,
     required this.onNameChanged,
@@ -99,6 +113,8 @@ class _SetupSections extends StatelessWidget {
 
   final TextEditingController nameController;
   final TextEditingController codeController;
+  final GlobalKey<FormState> createFormKey;
+  final GlobalKey<FormState> joinFormKey;
   final VoidCallback onCreate;
   final VoidCallback onJoin;
   final ValueChanged<String> onNameChanged;
@@ -112,10 +128,12 @@ class _SetupSections extends StatelessWidget {
       title: 'Створити домогосподарство',
       description: 'Додайте назву, а учасників запросите пізніше.',
       child: _SectionForm(
+        formKey: createFormKey,
         controller: nameController,
         labelText: 'Назва домогосподарства',
         hintText: 'Наприклад, Сім’я Данилюк',
         buttonLabel: 'Створити',
+        validator: requiredValidator,
         onChanged: onNameChanged,
         onPressed: nameController.text.trim().isEmpty ? null : onCreate,
       ),
@@ -127,10 +145,12 @@ class _SetupSections extends StatelessWidget {
       title: 'Приєднатися до наявного',
       description: 'Вставте код або повне посилання-запрошення.',
       child: _SectionForm(
+        formKey: joinFormKey,
         controller: codeController,
         labelText: 'Код або посилання',
         hintText: 'DANYLIUK7',
         buttonLabel: 'Приєднатися',
+        validator: requiredValidator,
         background: AppColors.background,
         foreground: AppColors.heading,
         borderColor: AppColors.borderSoft,
@@ -165,54 +185,63 @@ class _SetupSections extends StatelessWidget {
 
 class _SectionForm extends StatelessWidget {
   const _SectionForm({
+    required this.formKey,
     required this.controller,
     required this.labelText,
     required this.hintText,
     required this.buttonLabel,
     required this.onChanged,
     required this.onPressed,
+    this.validator,
     this.background = AppColors.primary,
     this.foreground = Colors.white,
     this.borderColor,
   });
 
+  final GlobalKey<FormState> formKey;
   final TextEditingController controller;
   final String labelText;
   final String hintText;
   final String buttonLabel;
   final ValueChanged<String> onChanged;
   final VoidCallback? onPressed;
+  final FormFieldValidator<String>? validator;
   final Color background;
   final Color foreground;
   final Color? borderColor;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        CustomTextField(
-          controller: controller,
-          labelText: labelText,
-          hintText: hintText,
-          height: 40,
-          labelColor: AppColors.label,
-          textColor: AppColors.heading,
-          hintColor: AppColors.faint,
-          borderColor: AppColors.borderSoft,
-          onChanged: onChanged,
-        ),
-        const SizedBox(height: 12),
-        AppButton(
-          label: buttonLabel,
-          expand: true,
-          background: background,
-          foreground: foreground,
-          borderColor: borderColor,
-          onPressed: onPressed,
-        ),
-      ],
+    return Form(
+      key: formKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CustomTextField(
+            controller: controller,
+            labelText: labelText,
+            hintText: hintText,
+            height: 40,
+            labelColor: AppColors.label,
+            textColor: AppColors.heading,
+            hintColor: AppColors.faint,
+            borderColor: AppColors.borderSoft,
+            onChanged: onChanged,
+            validator: validator,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
+          ),
+          const SizedBox(height: 12),
+          AppButton(
+            label: buttonLabel,
+            expand: true,
+            background: background,
+            foreground: foreground,
+            borderColor: borderColor,
+            onPressed: onPressed,
+          ),
+        ],
+      ),
     );
   }
 }

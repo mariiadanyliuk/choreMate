@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -15,6 +15,16 @@ import 'package:chores_organizer/core/widgets/custom_text_field.dart';
 import 'package:chores_organizer/core/widgets/user_avatar.dart';
 import 'package:chores_organizer/features/dashboard/dashboard_screen.dart';
 import 'package:chores_organizer/features/profile/profile_screen.dart';
+import 'package:chores_organizer/repositories/auth_repository.dart';
+
+/// Password change always succeeds, so the success path can be asserted.
+class _FakeAuthRepository extends AuthRepository {
+  @override
+  Future<void> updatePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {}
+}
 
 void main() {
   setUpAll(() {
@@ -57,7 +67,7 @@ void main() {
     expect(find.text('Фото профілю'), findsOneWidget);
     expect(find.text('Особиста інформація'), findsOneWidget);
     expect(find.text('Зміна пароля'), findsOneWidget);
-    expect(find.text('Небезпечна зона'), findsOneWidget);
+    expect(find.text('Керування акаунтом'), findsOneWidget);
     expect(find.byType(AppAvatarEditor), findsOneWidget);
     expect(
       find.text('Завантажте фото, щоб учасники могли вас впізнати'),
@@ -102,19 +112,17 @@ void main() {
     expect(find.text('Зберегти зміни'), findsOneWidget);
     expect(find.text('Змінити пароль'), findsOneWidget);
 
-    // The danger zone offers a single action: signing out of all devices.
+    // The danger zone offers a single action: signing out of the account.
     final Finder dangerZone = find.byType(AppDangerZoneCard);
     expect(dangerZone, findsOneWidget);
     expect(
-      find.descendant(
-        of: dangerZone,
-        matching: find.text('Вийти з усіх пристроїв'),
-      ),
+      find.descendant(of: dangerZone, matching: find.text('Вийти з акаунта')),
       findsOneWidget,
     );
+    expect(find.text('Вийти з усіх пристроїв'), findsNothing);
     expect(find.text('Видалити акаунт'), findsNothing);
     expect(
-      find.text('Завершити активні сеанси на інших пристроях'),
+      find.text('Завершити поточний сеанс і вийти з акаунта'),
       findsOneWidget,
     );
     final AppPanelCard dangerPanel = tester.widget<AppPanelCard>(
@@ -245,6 +253,43 @@ void main() {
       expect(find.byType(ProfileScreen), findsNothing);
     },
   );
+
+  testWidgets('password fields are not flagged invalid after a change', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1512, 982);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(home: ProfileScreen(authRepository: _FakeAuthRepository())),
+    );
+    await tester.pumpAndSettle();
+
+    final Finder fields = find.byType(CustomTextField);
+    final Finder currentInput = find.descendant(
+      of: fields.at(2),
+      matching: find.byType(TextField),
+    );
+    final Finder newInput = find.descendant(
+      of: fields.at(3),
+      matching: find.byType(TextField),
+    );
+
+    await tester.enterText(currentInput, 'oldpass123');
+    await tester.enterText(newInput, 'newpass123');
+    await tester.pump();
+
+    await tester.tap(find.text('Змінити пароль'));
+    await tester.pumpAndSettle();
+
+    // Successful change clears the fields...
+    expect(tester.widget<TextField>(currentInput).controller?.text, isEmpty);
+    expect(tester.widget<TextField>(newInput).controller?.text, isEmpty);
+    // ...but they must not be highlighted as required/invalid.
+    expect(find.text('Це поле обов’язкове'), findsNothing);
+    expect(find.text('Введіть пароль'), findsNothing);
+  });
 
   testWidgets('profile fits a phone width without overflow', (tester) async {
     tester.view.physicalSize = const Size(390, 844);

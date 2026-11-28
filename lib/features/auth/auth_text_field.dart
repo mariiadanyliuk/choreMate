@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/widgets/custom_text_field.dart';
@@ -22,6 +22,9 @@ class AuthTextField extends StatelessWidget {
     this.obscureText = false,
     this.keyboardType,
     this.hintColor,
+    this.enabled = true,
+    this.validator,
+    this.autovalidateMode = AutovalidateMode.disabled,
   });
 
   final TextEditingController controller;
@@ -29,6 +32,11 @@ class AuthTextField extends StatelessWidget {
   final String? hintText;
   final bool obscureText;
   final TextInputType? keyboardType;
+  final bool enabled;
+
+  /// Optional `Form` validator, forwarded to [CustomTextField].
+  final FormFieldValidator<String>? validator;
+  final AutovalidateMode autovalidateMode;
 
   /// Defaults to the Figma placeholder grey; pass [AppColors.heading] when the
   /// design shows an entered value instead of a placeholder.
@@ -49,6 +57,9 @@ class AuthTextField extends StatelessWidget {
       hintColor: hintColor ?? AppColors.faint,
       borderColor: AppColors.borderSoft,
       borderWidth: 0.8,
+      enabled: enabled,
+      validator: validator,
+      autovalidateMode: autovalidateMode,
     );
   }
 }

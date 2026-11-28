@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -11,6 +11,17 @@ import 'package:chores_organizer/core/widgets/custom_text_field.dart';
 import 'package:chores_organizer/features/auth/register_screen.dart';
 import 'package:chores_organizer/features/dashboard/dashboard_screen.dart';
 import 'package:chores_organizer/features/household/onboarding_household_screen.dart';
+import 'package:chores_organizer/repositories/auth_repository.dart';
+
+/// Registration never reaches Firebase in widget tests.
+class _FakeAuthRepository extends AuthRepository {
+  @override
+  Future<void> signUp({
+    required String email,
+    required String password,
+    String? displayName,
+  }) async {}
+}
 
 void main() {
   setUpAll(() {
@@ -113,10 +124,20 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(const MaterialApp(home: RegisterScreen()));
+    await tester.pumpWidget(
+      MaterialApp(home: RegisterScreen(authRepository: _FakeAuthRepository())),
+    );
     await tester.pumpAndSettle();
 
     expect(find.byType(HouseholdOnboardingScreen), findsNothing);
+
+    // Fill the four fields: name, email, password, confirmation.
+    final Finder fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'Марія Данилюк');
+    await tester.enterText(fields.at(1), 'maria@test.ua');
+    await tester.enterText(fields.at(2), 'password123');
+    await tester.enterText(fields.at(3), 'password123');
+
     final Finder register = find.widgetWithText(
       CustomButton,
       'Зареєструватись',

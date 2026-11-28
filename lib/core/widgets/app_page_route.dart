@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Opens the destination instantly — no visible animation, the new screen
 /// simply replaces the current one.

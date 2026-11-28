@@ -1,15 +1,53 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_analytics/firebase_analytics.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:google_fonts/google_fonts.dart';
+
 import 'firebase_options.dart';
 
+import 'package:sentry_flutter/sentry_flutter.dart';
+
+import 'bloc/auth_cubit.dart';
+import 'bloc/profile_cubit.dart';
+import 'bloc/tasks_cubit.dart';
 import 'features/auth/login_screen.dart';
+import 'repositories/auth_repository.dart';
+import 'repositories/preferences_repository.dart';
+import 'repositories/task_repository.dart';
+
+/// Loads the Inter weights used on the auth screens before the first frame.
+///
+/// `google_fonts` fetches fonts at runtime. Without this, the first frames use
+/// the fallback font, whose metrics make the left brand-panel text look wider,
+/// and it visibly reflows once Inter arrives. Awaiting the same weights up
+/// front keeps the first paint stable on login and registration.
+Future<void> _preloadAuthFonts() async {
+  try {
+    await GoogleFonts.pendingFonts(<TextStyle>[
+      GoogleFonts.inter(fontWeight: FontWeight.w400),
+      GoogleFonts.inter(fontWeight: FontWeight.w500),
+      GoogleFonts.inter(fontWeight: FontWeight.w600),
+      GoogleFonts.inter(fontWeight: FontWeight.w700),
+    ]).timeout(const Duration(seconds: 3));
+  } catch (_) {
+    // Offline or blocked fetch — fall back to the runtime-loaded font.
+  }
+}
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  await _preloadAuthFonts();
+
+  await SentryFlutter.init((options) {
+    options.dsn = 'https://450b9d97873cea4f71e6080776215136@o4512378920173568.ingest.de.sentry.io/4512378952351824';
+  }, appRunner: () => runApp(const ChoreMateApp()));
+
+  await FirebaseAnalytics.instance.logEvent(
+    name: 'lab4_testing',
+    parameters: {'platform': 'web'},
   );
-  runApp(const ChoreMateApp());
 }
 
 class ChoreMateApp extends StatelessWidget {
@@ -17,14 +55,79 @@ class ChoreMateApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'choreMate',
-      theme: ThemeData(
-        fontFamily: 'SF Pro Display',
-        scaffoldBackgroundColor: Colors.white,
+    return MultiRepositoryProvider(
+      providers: [
+        RepositoryProvider<AuthRepository>(create: (_) => AuthRepository()),
+        RepositoryProvider<PreferencesRepository>(
+          create: (_) => PreferencesRepository(),
+        ),
+        RepositoryProvider<TaskRepository>(
+          create: (context) => TaskRepository(
+            authRepository: context.read<AuthRepository>(),
+            preferences: context.read<PreferencesRepository>(),
+          ),
+        ),
+      ],
+      child: MultiBlocProvider(
+        providers: [
+          BlocProvider<AuthCubit>(
+            create: (context) => AuthCubit(context.read<AuthRepository>()),
+          ),
+          BlocProvider<ProfileCubit>(
+            create: (context) => ProfileCubit(
+              authRepository: context.read<AuthRepository>(),
+              preferences: context.read<PreferencesRepository>(),
+            ),
+          ),
+          BlocProvider<TasksCubit>(
+            create: (context) => TasksCubit(
+              repository: context.read<TaskRepository>(),
+              preferences: context.read<PreferencesRepository>(),
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          title: 'choreMate',
+          theme: ThemeData(
+            fontFamily: 'SF Pro Display',
+            scaffoldBackgroundColor: Colors.white,
+          ),
+          home: const LoginScreen(),
+        ),
       ),
-      home: const LoginScreen(),
     );
   }
+
+  // генерування помилки для sentry
+  // @override
+  // Widget build(BuildContext context) {
+  //   return MaterialApp(
+  //     debugShowCheckedModeBanner: false,
+  //     title: 'choreMate',
+  //     theme: ThemeData(
+  //       fontFamily: 'SF Pro Display',
+  //       scaffoldBackgroundColor: Colors.white,
+  //     ),
+
+  //     home: Scaffold(
+  //       body: Center(
+  //         child: ElevatedButton(
+  //           onPressed: () async {
+  //             // Генерація тестової помилки для Завдання 2
+  //             try {
+  //               throw Exception("Test Exception for Lab 4 Sentry Report");
+  //             } catch (exception, stackTrace) {
+  //               await Sentry.captureException(
+  //                 exception,
+  //                 stackTrace: stackTrace,
+  //               );
+  //             }
+  //           },
+  //           child: const Text('Згенерувати помилку'),
+  //         ),
+  //       ),
+  //     ),
+  //   );
+  // }
 }

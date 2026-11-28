@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// White rounded card used by stat cards, task cards, kanban cards and
 /// future category/profile blocks.

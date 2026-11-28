@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../constants/app_colors.dart';
@@ -84,11 +84,10 @@ class AppInfoGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final int resolvedColumns =
-            constraints.maxWidth < 360 ? 1 : columns;
+        final int resolvedColumns = constraints.maxWidth < 360 ? 1 : columns;
         final double itemWidth =
             (constraints.maxWidth - gap * (resolvedColumns - 1)) /
-                resolvedColumns;
+            resolvedColumns;
         final bool stretchLast =
             fullWidthLast &&
             resolvedColumns > 1 &&
