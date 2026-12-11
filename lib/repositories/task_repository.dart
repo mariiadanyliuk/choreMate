@@ -1,31 +1,50 @@
+// ignore_for_file: prefer_initializing_formals
+
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../core/constants/app_colors.dart';
 import '../core/widgets/task_card.dart';
+import '../models/task_firestore.dart';
 import 'auth_repository.dart';
+import 'household_repository.dart';
 import 'preferences_repository.dart';
 
 /// Repository for the main data object of the app — chores.
 ///
-/// It keeps Cloud Firestore as the remote source of truth for a signed-in
-/// user, caches the latest snapshot on the device through
-/// [PreferencesRepository] and falls back to an in-memory demo list when
-/// Firebase is unavailable (widget tests, first offline launch).
+/// Cloud Firestore (`households/{householdId}/tasks`) is the source of truth
+/// for a signed-in user. The latest list is also cached on the device through
+/// [PreferencesRepository], which is what the app falls back to when Firebase
+/// is unavailable (widget tests, offline first launch).
 class TaskRepository {
   TaskRepository({
     AuthRepository? authRepository,
     PreferencesRepository? preferences,
+    HouseholdRepository? households,
   }) : _authRepository = authRepository ?? AuthRepository(),
-       _preferences = preferences ?? PreferencesRepository();
+       _preferences = preferences ?? PreferencesRepository(),
+       _households = households;
+
+  /// Writes resolve once the server acknowledges them. Offline the SDK keeps
+  /// them queued locally, so the UI must not wait forever.
+  static const Duration _writeTimeout = Duration(seconds: 8);
 
   final AuthRepository _authRepository;
   final PreferencesRepository _preferences;
+  HouseholdRepository? _households;
+
+  HouseholdRepository get _householdRepository => _households ??=
+      FirestoreHouseholdRepository(authRepository: _authRepository);
 
   List<TaskData> _cache = <TaskData>[];
   bool _cacheLoaded = false;
   Future<List<TaskData>>? _pendingLoad;
+
+  /// Local-mode change feed used by [watchTasks] when Firestore is unavailable.
+  final StreamController<List<TaskData>> _changes =
+      StreamController<List<TaskData>>.broadcast();
 
   static const List<TaskCategory> _categories = <TaskCategory>[
     TaskCategory(emoji: '🍳', name: 'Кухня', color: AppColors.coral),
@@ -138,18 +157,101 @@ class TaskRepository {
     ];
   }
 
-  CollectionReference<Map<String, dynamic>>? _collection() {
+  bool get _firebaseReady {
     try {
-      if (Firebase.apps.isEmpty) return null;
-      final String? uid = _authRepository.currentUser?.uid;
-      if (uid == null || uid.isEmpty) return null;
+      return Firebase.apps.isNotEmpty && _authRepository.currentUser != null;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<CollectionReference<Map<String, dynamic>>?> _collection() async {
+    if (!_firebaseReady) return null;
+    try {
+      final String? householdId = await _householdRepository
+          .currentHouseholdId();
+      if (householdId == null) return null;
       return FirebaseFirestore.instance
-          .collection('users')
-          .doc(uid)
+          .collection('households')
+          .doc(householdId)
           .collection('tasks');
     } catch (_) {
       return null;
     }
+  }
+
+  /// Live task list.
+  ///
+  /// Signed in: Firestore snapshots, so a change made in another tab or on
+  /// another device shows up immediately. The first time the household has no
+  /// chores, the locally cached list (plus the sample chores) is uploaded.
+  /// Otherwise: the local cache, re-emitted after every create/update/delete.
+  Stream<List<TaskData>> watchTasks() async* {
+    final CollectionReference<Map<String, dynamic>>? collection =
+        await _collection();
+    if (collection != null) {
+      bool seeded = false;
+      try {
+        await for (final QuerySnapshot<Map<String, dynamic>> snapshot
+            in collection.snapshots()) {
+          if (snapshot.docs.isEmpty) {
+            // An empty answer from the offline cache says nothing about the
+            // server, so wait for the real one before seeding.
+            if (snapshot.metadata.isFromCache) continue;
+            if (!seeded) {
+              seeded = true;
+              await _seed(collection);
+              continue;
+            }
+          }
+          _cache = _ordered(
+            snapshot.docs
+                .map(
+                  (QueryDocumentSnapshot<Map<String, dynamic>> doc) =>
+                      taskFromMap(doc.id, doc.data()),
+                )
+                .toList(),
+          );
+          _cacheLoaded = true;
+          await _saveCache();
+          yield List<TaskData>.unmodifiable(_cache);
+        }
+        return;
+      } catch (_) {
+        // Permission denied / unavailable — continue with the local cache.
+      }
+    }
+    yield await fetchTasks();
+    yield* _changes.stream;
+  }
+
+  /// Firestore returns documents by id. Restore the dashboard order: newest
+  /// user chores first, then the sample chores in their Figma order.
+  static List<TaskData> _ordered(List<TaskData> tasks) {
+    int rank(TaskData task) {
+      final int? n = int.tryParse(task.id.split('-').last);
+      if (task.id.startsWith('demo-')) return n ?? 0;
+      return -(n ?? 0);
+    }
+
+    bool isDemo(TaskData task) => task.id.startsWith('demo-');
+    return List<TaskData>.of(tasks)..sort((TaskData a, TaskData b) {
+      if (isDemo(a) != isDemo(b)) return isDemo(a) ? 1 : -1;
+      return rank(a).compareTo(rank(b));
+    });
+  }
+
+  /// Uploads the local list (or the sample chores) into an empty household.
+  Future<void> _seed(CollectionReference<Map<String, dynamic>> collection) {
+    return _guardRemote(() async {
+      final List<TaskData> initial = await _localTasks();
+      final WriteBatch batch = FirebaseFirestore.instance.batch();
+      final String? uid = _authRepository.currentUser?.uid;
+      for (final TaskData task in initial) {
+        batch.set(collection.doc(task.id), task.toFirestore(authorUid: uid));
+      }
+      await batch.commit();
+    });
   }
 
   /// Loads the task list once per repository instance. Concurrent callers share
@@ -161,47 +263,52 @@ class TaskRepository {
   }
 
   Future<List<TaskData>> _loadTasks() async {
-    List<TaskData> stored = <TaskData>[];
-
-    final CollectionReference<Map<String, dynamic>>? collection = _collection();
+    final CollectionReference<Map<String, dynamic>>? collection =
+        await _collection();
     if (collection != null) {
       try {
         final QuerySnapshot<Map<String, dynamic>> snapshot = await collection
-            .get();
+            .get()
+            .timeout(_writeTimeout);
         if (snapshot.docs.isNotEmpty) {
-          stored = snapshot.docs
-              .map(
-                (QueryDocumentSnapshot<Map<String, dynamic>> doc) =>
-                    _fromMap(doc.id, doc.data()),
-              )
-              .toList();
+          _cache = _ordered(
+            snapshot.docs
+                .map(
+                  (QueryDocumentSnapshot<Map<String, dynamic>> doc) =>
+                      taskFromMap(doc.id, doc.data()),
+                )
+                .toList(),
+          );
+          await _saveCache();
+          _cacheLoaded = true;
+          return List<TaskData>.unmodifiable(_cache);
         }
       } catch (_) {
         // Offline or Firestore not configured — use the local cache below.
       }
     }
 
-    if (stored.isEmpty) {
-      final List<Map<String, dynamic>>? cached = await _preferences
-          .getTasksCache();
-      if (cached != null) {
-        stored = cached
-            .map(
-              (Map<String, dynamic> item) =>
-                  _fromMap((item['id'] as String?) ?? '', item),
-            )
-            .toList();
-      }
-    }
-
-    // Restore the original behaviour: the hardcoded Figma tasks are the base
-    // list and are always present. Anything the user created or edited is kept
-    // on top, but deleting a demo task can never make it disappear for good —
-    // the next load brings it back, exactly like the old in-memory dashboard.
-    _cache = _withDemoTasks(stored);
+    _cache = await _localTasks();
     await _saveCache();
     _cacheLoaded = true;
     return List<TaskData>.unmodifiable(_cache);
+  }
+
+  /// Local cache with the hardcoded Figma chores always present: anything the
+  /// user created or edited is kept, and a deleted sample chore comes back on
+  /// the next launch, like the original in-memory dashboard.
+  Future<List<TaskData>> _localTasks() async {
+    final List<Map<String, dynamic>>? cached = await _preferences
+        .getTasksCache();
+    final List<TaskData> stored = cached == null
+        ? <TaskData>[]
+        : cached
+              .map(
+                (Map<String, dynamic> item) =>
+                    taskFromMap((item['id'] as String?) ?? '', item),
+              )
+              .toList();
+    return _withDemoTasks(stored);
   }
 
   /// Adds every hardcoded demo task that is missing from [tasks], keeping
@@ -225,60 +332,74 @@ class TaskRepository {
 
   Future<TaskData> createTask(TaskData draft) async {
     await _ensureLoaded();
-    final String id = _newId();
-    final TaskData task = draft.copyWith(id: id);
+    final TaskData task = draft.copyWith(id: _newId());
+    await _remoteSet(task);
     _cache = <TaskData>[task, ..._cache];
-    await _persist(task);
+    await _commitLocal();
     return task;
   }
 
   Future<TaskData> updateTask(TaskData task) async {
     await _ensureLoaded();
+    await _remoteSet(task);
     final int index = _cache.indexWhere((TaskData item) => item.id == task.id);
     if (index >= 0) {
       _cache[index] = task;
     } else {
       _cache = <TaskData>[task, ..._cache];
     }
-    await _persist(task);
+    await _commitLocal();
     return task;
   }
 
   Future<void> deleteTask(String id) async {
     await _ensureLoaded();
+    final CollectionReference<Map<String, dynamic>>? collection =
+        await _collection();
+    if (collection != null) {
+      await _guardRemote(() => collection.doc(id).delete());
+    }
     _cache = _cache.where((TaskData item) => item.id != id).toList();
-    await _saveCache();
+    await _commitLocal();
+  }
 
-    final CollectionReference<Map<String, dynamic>>? collection = _collection();
+  /// Writes the chore to Firestore first; a rejected write (e.g. security
+  /// rules) is rethrown so the state manager can show an error and the local
+  /// list is left untouched.
+  Future<void> _remoteSet(TaskData task) async {
+    final CollectionReference<Map<String, dynamic>>? collection =
+        await _collection();
     if (collection == null) return;
+    await _guardRemote(
+      () => collection
+          .doc(task.id)
+          .set(task.toFirestore(authorUid: _authRepository.currentUser?.uid)),
+    );
+  }
+
+  Future<void> _guardRemote(Future<void> Function() write) async {
     try {
-      await collection.doc(id).delete();
-    } catch (_) {
-      // The local cache is already updated.
+      await write().timeout(_writeTimeout);
+    } on TimeoutException {
+      // Offline: Firestore keeps the write queued and syncs it later.
     }
   }
 
-  Future<void> _persist(TaskData task) async {
+  Future<void> _commitLocal() async {
     await _saveCache();
-
-    final CollectionReference<Map<String, dynamic>>? collection = _collection();
-    if (collection == null) return;
-    try {
-      await collection.doc(task.id).set(_toMap(task));
-    } catch (_) {
-      // The local cache is already updated.
-    }
+    _changes.add(List<TaskData>.unmodifiable(_cache));
   }
 
   Future<void> _saveCache() async {
-    await _preferences.saveTasksCache(_cache.map(_toMap).toList());
+    await _preferences.saveTasksCache(_cache.map(_toCacheMap).toList());
   }
 
   String _newId() {
     return 'task-${DateTime.now().microsecondsSinceEpoch}';
   }
 
-  Map<String, dynamic> _toMap(TaskData task) {
+  /// JSON-safe copy for the local cache (no Firestore types).
+  Map<String, dynamic> _toCacheMap(TaskData task) {
     return <String, dynamic>{
       'id': task.id,
       'title': task.title,
@@ -295,44 +416,5 @@ class TaskRepository {
       'reminder': task.reminder,
       'dueToday': task.dueToday,
     };
-  }
-
-  TaskData _fromMap(String id, Map<String, dynamic> map) {
-    final TaskCategory fallback = _categories.first;
-    final int colorValue =
-        (map['categoryColor'] as num?)?.toInt() ?? fallback.color.toARGB32();
-
-    return TaskData(
-      id: (map['id'] as String?) ?? id,
-      title: (map['title'] as String?) ?? '',
-      category: TaskCategory(
-        emoji: (map['categoryEmoji'] as String?) ?? fallback.emoji,
-        name: (map['categoryName'] as String?) ?? fallback.name,
-        color: Color(colorValue),
-      ),
-      dueDateText: (map['dueDateText'] as String?) ?? '',
-      priority: _priorityFromName(map['priority'] as String?),
-      status: _statusFromName(map['status'] as String?),
-      assigneeInitials: (map['assigneeInitials'] as String?) ?? 'МД',
-      description: (map['description'] as String?) ?? '',
-      author: (map['author'] as String?) ?? 'Марія Данилюк',
-      createdAt: (map['createdAt'] as String?) ?? '2026-09-20',
-      reminder: (map['reminder'] as String?) ?? '✓ 09:00',
-      dueToday: (map['dueToday'] as bool?) ?? false,
-    );
-  }
-
-  TaskPriority _priorityFromName(String? name) {
-    return TaskPriority.values.firstWhere(
-      (TaskPriority value) => value.name == name,
-      orElse: () => TaskPriority.medium,
-    );
-  }
-
-  TaskStatus _statusFromName(String? name) {
-    return TaskStatus.values.firstWhere(
-      (TaskStatus value) => value.name == name,
-      orElse: () => TaskStatus.todo,
-    );
   }
 }

@@ -60,10 +60,25 @@ class _HistoryScreenState extends State<HistoryScreen> {
     if (_initialized) return;
     _initialized = true;
     _resolveCubit().load();
+    householdAssignees.addListener(_onMembersChanged);
+  }
+
+  /// The participant filter lists the real members; a removed member's
+  /// filter is cleared.
+  void _onMembersChanged() {
+    if (!mounted) return;
+    setState(() {
+      final String? selected = _assigneeInitials;
+      if (selected != null &&
+          !taskAssignees.any((TaskAssignee a) => a.initials == selected)) {
+        _assigneeInitials = null;
+      }
+    });
   }
 
   @override
   void dispose() {
+    householdAssignees.removeListener(_onMembersChanged);
     _localCubit?.close();
     super.dispose();
   }
@@ -145,8 +160,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
       context,
       child: TaskDialogFlow(
         task: task,
+        repository: cubit.repository,
         onStatusChanged: (TaskData updated) => cubit.updateTask(updated),
-        onSaved: (TaskData updated) => cubit.updateTask(updated),
+        onSaved: cubit.applySaved,
         onDeleteRequested: _deleteTask,
       ),
     );

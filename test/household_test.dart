@@ -22,13 +22,13 @@ void main() {
     expect(find.text('Код запрошення'), findsOneWidget);
     expect(find.text('CODE: XK9-DAN'), findsOneWidget);
     expect(find.text('Копіювати код'), findsOneWidget);
-    expect(find.text('Дійсний до 02.11.2026'), findsOneWidget);
 
     expect(find.text('Посилання-запрошення'), findsOneWidget);
     expect(find.text('https://choreMate.app/join/XK9-DAN'), findsOneWidget);
     expect(find.text('Копіювати посилання'), findsOneWidget);
-    expect(find.text('Дійсне до 02.11.2026'), findsOneWidget);
     expect(find.text('Оновити'), findsNWidgets(2));
+    // The code never expires, so there is no «Дійсний до» note.
+    expect(find.textContaining('Дійсн'), findsNothing);
   });
 
   testWidgets('invite flow shows the invitation notification', (tester) async {

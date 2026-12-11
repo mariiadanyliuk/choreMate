@@ -175,33 +175,73 @@ Future<T?> showAppModal<T>(
   required Widget child,
   bool barrierDismissible = true,
 }) {
+  // A modal opened from inside another app modal (e.g. the date picker over
+  // the task form) reuses the scrim that is already on screen: it adds no
+  // second dim or blur, and the modal below hides itself while covered. The
+  // user sees one modal on one scrim. Dropdown menus are not app modals, so
+  // they never hide the form.
+  final _AppModalScope? parent = context
+      .getInheritedWidgetOfExactType<_AppModalScope>();
+  final bool nested = parent != null;
+  final ValueNotifier<int> covered = ValueNotifier<int>(0);
+
+  parent?.covered.value++;
   return showGeneralDialog<T>(
     context: context,
     barrierDismissible: barrierDismissible,
     barrierLabel: 'modal',
-    barrierColor: Colors.black.withValues(alpha: 0.4),
+    barrierColor: nested
+        ? Colors.transparent
+        : Colors.black.withValues(alpha: 0.4),
     transitionDuration: Duration.zero,
     pageBuilder: (context, animation, secondaryAnimation) {
+      // Offstage keeps the form's state (typed text, selections) intact
+      // while a nested modal is open.
+      final Widget panel = _AppModalScope(
+        covered: covered,
+        child: ValueListenableBuilder<int>(
+          valueListenable: covered,
+          builder: (BuildContext context, int count, Widget? panelChild) =>
+              Offstage(offstage: count > 0, child: panelChild),
+          child: GestureDetector(onTap: () {}, child: child),
+        ),
+      );
+      final Widget content = Center(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: SingleChildScrollView(child: panel),
+        ),
+      );
       return GestureDetector(
         onTap: barrierDismissible ? () => Navigator.of(context).pop() : null,
         behavior: HitTestBehavior.opaque,
         child: Material(
           color: Colors.transparent,
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: SingleChildScrollView(
-                  child: GestureDetector(onTap: () {}, child: child),
+          child: nested
+              ? content
+              : BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                  child: content,
                 ),
-              ),
-            ),
-          ),
         ),
       );
     },
-  );
+  ).whenComplete(() {
+    if (parent != null && parent.covered.value > 0) parent.covered.value--;
+  });
+}
+
+/// Marks the subtree of an app modal so a modal opened from inside it knows
+/// it is nested, and lets it hide the parent panel while covering it.
+class _AppModalScope extends InheritedWidget {
+  const _AppModalScope({required this.covered, required super.child});
+
+  /// Number of app modals currently open on top of this one.
+  final ValueNotifier<int> covered;
+
+  @override
+  bool updateShouldNotify(_AppModalScope oldWidget) =>
+      covered != oldWidget.covered;
 }
 
 /// Compact 32px ✕ / clear button. Idle it is invisible against the modal

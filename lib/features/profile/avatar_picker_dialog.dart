@@ -1,7 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_modal.dart';
+
+/// Returned by [showAvatarPicker] when the user wants to upload their own
+/// photo from the device (it then goes to Cloud Storage).
+const String uploadFromDeviceChoice = 'upload-from-device';
 
 /// Ready-to-use HTTPS portraits offered in the profile photo picker.
 ///
@@ -18,8 +23,8 @@ const List<String> presetAvatarUrls = <String>[
   'https://images.unsplash.com/photo-1552374196-c4e7ffc6e126?auto=format&fit=crop&w=300&q=80',
 ];
 
-/// Opens the avatar picker and returns the chosen HTTPS URL, or null when the
-/// user closes the dialog without a selection.
+/// Opens the avatar picker and returns the chosen HTTPS URL,
+/// [uploadFromDeviceChoice], or null when the dialog is closed.
 Future<String?> showAvatarPicker(BuildContext context, {String? selectedUrl}) {
   return showDialog<String>(
     context: context,
@@ -31,11 +36,24 @@ Future<String?> showAvatarPicker(BuildContext context, {String? selectedUrl}) {
         insetPadding: const EdgeInsets.all(16),
         child: AppModal(
           title: 'Фото профілю',
-          subtitle: 'Оберіть одне з готових фото',
+          subtitle: 'Завантажте своє фото або оберіть одне з готових',
           width: 520,
           bodyPadding: const EdgeInsets.all(24),
           onClose: () => Navigator.of(dialogContext).pop(),
-          child: _AvatarGrid(selectedUrl: selectedUrl),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppButton(
+                label: '⬆ Завантажити з пристрою',
+                expand: true,
+                onPressed: () =>
+                    Navigator.of(dialogContext).pop(uploadFromDeviceChoice),
+              ),
+              const SizedBox(height: 20),
+              _AvatarGrid(selectedUrl: selectedUrl),
+            ],
+          ),
         ),
       );
     },
@@ -101,6 +119,7 @@ class _AvatarOption extends StatelessWidget {
             child: Image.network(
               url,
               fit: BoxFit.cover,
+              webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
               errorBuilder: (context, error, stackTrace) => const ColoredBox(
                 color: AppColors.primarySoft,
                 child: Icon(

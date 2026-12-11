@@ -49,6 +49,9 @@ class UserAvatar extends StatelessWidget {
       width: size,
       height: size,
       fit: BoxFit.cover,
+      // Firebase Storage URLs have no CORS headers by default; on the web
+      // fall back to a plain <img> element instead of failing.
+      webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
       errorBuilder: (context, error, stackTrace) => _initials(),
       loadingBuilder: (context, child, progress) {
         if (progress == null) return child;

@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/validation/validators.dart';
@@ -9,6 +10,8 @@ import '../../core/widgets/app_modal.dart';
 import '../../core/widgets/app_page_route.dart';
 import '../../core/widgets/app_section_card.dart';
 import '../../core/widgets/custom_text_field.dart';
+import '../../models/household.dart';
+import '../../repositories/household_repository.dart';
 import '../dashboard/dashboard_screen.dart';
 
 /// Household onboarding (Figma node 127:2): the dashboard shell with a
@@ -27,6 +30,47 @@ class _HouseholdOnboardingScreenState extends State<HouseholdOnboardingScreen> {
   final GlobalKey<FormState> _createFormKey = GlobalKey<FormState>();
   final GlobalKey<FormState> _joinFormKey = GlobalKey<FormState>();
 
+  HouseholdRepository? _repository;
+
+  /// True until we know whether the user already has a household, so a
+  /// returning user goes straight to the dashboard without the modal.
+  bool _checking = true;
+  bool _busy = false;
+
+  HouseholdRepository get _households => _repository ??= () {
+    try {
+      return context.read<HouseholdRepository>();
+    } catch (_) {
+      return FirestoreHouseholdRepository();
+    }
+  }();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_repository != null) return;
+    _households;
+    _restoreHousehold();
+  }
+
+  Future<void> _restoreHousehold() async {
+    final String? name = await _households.onboardedHouseholdName();
+    if (!mounted) return;
+    if (name != null && name.isNotEmpty) {
+      _openDashboard(name);
+      return;
+    }
+    setState(() => _checking = false);
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+      );
+  }
+
   @override
   void dispose() {
     _nameController.dispose();
@@ -42,17 +86,46 @@ class _HouseholdOnboardingScreenState extends State<HouseholdOnboardingScreen> {
     );
   }
 
-  void _onCreate() {
+  Future<void> _onCreate() async {
+    if (_busy) return;
     if (!(_createFormKey.currentState?.validate() ?? false)) return;
 
     final String name = _nameController.text.trim();
-    _openDashboard(name);
+    if (!_households.isCloudAvailable) {
+      // Offline / tests: keep the previous local-only behaviour.
+      _openDashboard(name);
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final Household household = await _households.createHousehold(name);
+      if (mounted) _openDashboard(household.name);
+    } on HouseholdException catch (e) {
+      if (mounted) _showError(e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
-  void _onJoin() {
+  Future<void> _onJoin() async {
+    if (_busy) return;
     if (!(_joinFormKey.currentState?.validate() ?? false)) return;
 
-    _openDashboard('Сім’я Данилюк');
+    if (!_households.isCloudAvailable) {
+      _openDashboard('Сім’я Данилюк');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final Household household = await _households.joinHousehold(
+        _codeController.text,
+      );
+      if (mounted) _openDashboard(household.name);
+    } on HouseholdException catch (e) {
+      if (mounted) _showError(e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -71,28 +144,31 @@ class _HouseholdOnboardingScreenState extends State<HouseholdOnboardingScreen> {
               child: Container(color: Colors.black.withValues(alpha: 0.4)),
             ),
           ),
-          Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: AppModal(
-                title: 'Налаштуйте домогосподарство',
-                subtitle: 'Створіть новий простір або приєднайтеся до родини за запрошенням.',
-                icon: '⌂',
-                width: 768,
-                bodyColor: AppColors.background,
-                child: _SetupSections(
-                  nameController: _nameController,
-                  codeController: _codeController,
-                  createFormKey: _createFormKey,
-                  joinFormKey: _joinFormKey,
-                  onCreate: _onCreate,
-                  onJoin: _onJoin,
-                  onNameChanged: (_) => setState(() {}),
-                  onCodeChanged: (_) => setState(() {}),
+          if (_checking)
+            const Center(child: CircularProgressIndicator(color: Colors.white))
+          else
+            Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: AppModal(
+                  title: 'Налаштуйте домогосподарство',
+                  subtitle: 'Створіть новий простір або приєднайтеся до родини за запрошенням.',
+                  icon: '⌂',
+                  width: 768,
+                  bodyColor: AppColors.background,
+                  child: _SetupSections(
+                    nameController: _nameController,
+                    codeController: _codeController,
+                    createFormKey: _createFormKey,
+                    joinFormKey: _joinFormKey,
+                    onCreate: _busy ? () {} : _onCreate,
+                    onJoin: _busy ? () {} : _onJoin,
+                    onNameChanged: (_) => setState(() {}),
+                    onCodeChanged: (_) => setState(() {}),
+                  ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );

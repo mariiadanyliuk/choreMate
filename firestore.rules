@@ -1,0 +1,111 @@
+rules_version = '2';
+
+// ChoreMate — Cloud Firestore Security Rules.
+//
+// users/{uid}                              — own profile only
+// invites/{code}                           — invite code → household (owner creates)
+// households/{householdId}                 — readable by members, edited by the owner
+//   members/{memberId}                     — readable by members, managed by the admin
+//   tasks/{taskId}                         — any member creates / edits / deletes chores
+//   categories/{categoryId}                — readable by members, managed by the admin
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function householdPath(householdId) {
+      return /databases/$(database)/documents/households/$(householdId);
+    }
+
+    function memberPath(householdId) {
+      return /databases/$(database)/documents/households/$(householdId)/members/$(request.auth.uid);
+    }
+
+    function isMember(householdId) {
+      return signedIn() && exists(memberPath(householdId));
+    }
+
+    function isAdmin(householdId) {
+      return isMember(householdId) && get(memberPath(householdId)).data.role == 'admin';
+    }
+
+    // Admin rights that already include writes from the same batch
+    // (used when a household is created together with its members).
+    function isAdminAfter(householdId) {
+      return signedIn()
+        && existsAfter(memberPath(householdId))
+        && getAfter(memberPath(householdId)).data.role == 'admin';
+    }
+
+    function validTask() {
+      let data = request.resource.data;
+      return data.title is string
+        && data.title.size() > 0
+        && data.title.size() <= 200
+        && data.status in ['todo', 'inProgress', 'done', 'overdue']
+        && data.priority in ['low', 'medium', 'high'];
+    }
+
+    function invitePath(code) {
+      return /databases/$(database)/documents/invites/$(code);
+    }
+
+    match /invites/{code} {
+      allow read: if signedIn();
+      allow create, update: if signedIn()
+        && get(householdPath(request.resource.data.householdId)).data.ownerId == request.auth.uid;
+      // Refreshing the code deletes the old invite (owner only).
+      allow delete: if signedIn()
+        && get(householdPath(resource.data.householdId)).data.ownerId == request.auth.uid;
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && request.auth.uid == uid;
+      allow delete: if false;
+    }
+
+    match /households/{householdId} {
+      allow read: if isMember(householdId);
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isAdmin(householdId)
+        && request.resource.data.ownerId == resource.data.ownerId;
+      allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
+
+      match /members/{memberId} {
+        allow read: if isMember(householdId);
+        // The owner adds themselves as admin while creating the household;
+        // an admin adds people; anyone with a valid invite code joins as a
+        // plain member.
+        allow create: if (isAdminAfter(householdId)
+            && (memberId != request.auth.uid
+                || getAfter(householdPath(householdId)).data.ownerId == request.auth.uid))
+          || (signedIn()
+            && memberId == request.auth.uid
+            && request.resource.data.role == 'member'
+            && request.resource.data.inviteCode is string
+            && exists(invitePath(request.resource.data.inviteCode))
+            && get(invitePath(request.resource.data.inviteCode)).data.householdId == householdId);
+        // A member may update their own card (e.g. photo) but not their role.
+        allow update: if isAdmin(householdId)
+          || (signedIn() && memberId == request.auth.uid
+              && request.resource.data.role == resource.data.role);
+        allow delete: if isAdmin(householdId) || (signedIn() && memberId == request.auth.uid);
+      }
+
+      match /tasks/{taskId} {
+        allow read: if isMember(householdId);
+        allow create, update: if isMember(householdId) && validTask();
+        allow delete: if isMember(householdId);
+      }
+
+      match /categories/{categoryId} {
+        allow read: if isMember(householdId);
+        allow write: if isAdmin(householdId);
+      }
+    }
+  }
+}

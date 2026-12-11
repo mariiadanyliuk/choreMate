@@ -18,8 +18,9 @@ To keep data between runs, always use the same web origin. For local
 development pin the port:
 
 ```bash
-flutter run -d chrome --web-port=5000
-# → http://localhost:5000 every time
+flutter run -d chrome --web-port=5050
+# → http://localhost:5050 every time
+# (port 5000 is taken by macOS AirPlay Receiver)
 ```
 
 A deployed build served from one stable domain (for example Firebase Hosting)

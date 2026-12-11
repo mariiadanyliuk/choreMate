@@ -1,8 +1,13 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../bloc/profile_cubit.dart';
+import '../../bloc/tasks_cubit.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/navigation/app_destinations.dart';
 import '../../core/session/current_user.dart';
@@ -18,6 +23,7 @@ import '../../core/widgets/app_shell.dart';
 import '../../core/widgets/custom_text_field.dart';
 import '../../repositories/auth_repository.dart';
 import '../../repositories/preferences_repository.dart';
+import '../../repositories/task_repository.dart';
 import '../auth/login_screen.dart';
 import '../categories/categories_screen.dart';
 import '../dashboard/dashboard_screen.dart';
@@ -99,10 +105,36 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _loaded = true;
     final ProfileCubit cubit = _resolveCubit();
     cubit.load();
+    _watchOverdue();
+  }
+
+  /// Live task list for the overdue badge next to «Дашборд» in the sidebar.
+  TasksCubit? _localTasksCubit;
+  StreamSubscription<TasksState>? _tasksSubscription;
+  int _overdueCount = 0;
+
+  void _watchOverdue() {
+    TasksCubit tasks;
+    try {
+      tasks = context.read<TasksCubit>();
+    } catch (_) {
+      tasks = _localTasksCubit = TasksCubit(
+        repository: TaskRepository(),
+        preferences: PreferencesRepository(),
+      );
+    }
+    if (!tasks.isLoaded) tasks.load();
+    _overdueCount = tasks.state.overdueCount;
+    _tasksSubscription = tasks.stream.listen((TasksState state) {
+      if (!mounted || state.overdueCount == _overdueCount) return;
+      setState(() => _overdueCount = state.overdueCount);
+    });
   }
 
   @override
   void dispose() {
+    _tasksSubscription?.cancel();
+    _localTasksCubit?.close();
     _nameController.dispose();
     _emailController.dispose();
     _currentPasswordController.dispose();
@@ -165,7 +197,49 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
     if (url == null || !mounted) return;
 
+    if (url == uploadFromDeviceChoice) {
+      await _uploadFromDevice(cubit);
+      return;
+    }
+
     await cubit.updatePhoto(url);
+    await refreshCurrentUser();
+    if (mounted) setState(() {});
+  }
+
+  /// Picks an image (gallery / file dialog on the web), uploads it to Cloud
+  /// Storage through [ProfileCubit.uploadPhoto] and applies the URL.
+  Future<void> _uploadFromDevice(ProfileCubit cubit) async {
+    final XFile? file;
+    try {
+      file = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 800,
+        maxHeight: 800,
+        imageQuality: 85,
+      );
+    } catch (error) {
+      debugPrint('ImagePicker failed: $error');
+      // MissingPluginException means the app was hot-restarted after adding
+      // image_picker; web plugins are registered only on a full `flutter run`.
+      _showMessage(
+        error.toString().contains('MissingPlugin') ||
+                error.toString().contains('UnimplementedError')
+            ? 'Вибір фото недоступний: перезапустіть застосунок повністю'
+            : 'Не вдалося відкрити вибір фото: $error',
+      );
+      return;
+    }
+    if (file == null || !mounted) return;
+
+    // readAsBytes works on every platform, including the web build where
+    // dart:io File is unavailable.
+    final Uint8List bytes = await file.readAsBytes();
+    await cubit.uploadPhoto(
+      bytes: bytes,
+      fileName: file.name,
+      contentType: file.mimeType,
+    );
     await refreshCurrentUser();
     if (mounted) setState(() {});
   }
@@ -270,7 +344,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             final String? photoUrl = state.photoUrl;
 
             return AppShell(
-              destinations: appSidebarDestinations(),
+              destinations: appSidebarDestinations(overdueCount: _overdueCount),
               selectedIndex: AppDestination.profile,
               householdName: widget.householdName,
               userName: _nameController.text.trim().isEmpty
@@ -294,6 +368,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             'Завантажте фото, щоб учасники могли вас впізнати',
                         onUpload: _choosePhoto,
                         onRemove: _removePhoto,
+                        uploadLabel: state.uploading
+                            ? 'Завантаження…'
+                            : 'Завантажити фото',
                       ),
                     ),
                     const SizedBox(height: 24),

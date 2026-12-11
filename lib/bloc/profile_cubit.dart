@@ -1,10 +1,14 @@
 // ignore_for_file: prefer_initializing_formals
 
+import 'dart:typed_data';
+
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../repositories/auth_repository.dart';
+import '../repositories/household_repository.dart';
 import '../repositories/preferences_repository.dart';
+import '../repositories/storage_repository.dart';
 
 /// Profile screen state (personal data, avatar, language and request status).
 class ProfileState extends Equatable {
@@ -15,6 +19,7 @@ class ProfileState extends Equatable {
     this.english = false,
     this.loading = false,
     this.saving = false,
+    this.uploading = false,
     this.notice,
     this.error,
     this.signedOut = false,
@@ -26,6 +31,9 @@ class ProfileState extends Equatable {
   final bool english;
   final bool loading;
   final bool saving;
+
+  /// True while a photo is being uploaded to Cloud Storage.
+  final bool uploading;
   final String? notice;
   final String? error;
   final bool signedOut;
@@ -38,6 +46,7 @@ class ProfileState extends Equatable {
     bool? english,
     bool? loading,
     bool? saving,
+    bool? uploading,
     String? notice,
     String? error,
     bool clearMessages = false,
@@ -50,6 +59,7 @@ class ProfileState extends Equatable {
       english: english ?? this.english,
       loading: loading ?? this.loading,
       saving: saving ?? this.saving,
+      uploading: uploading ?? this.uploading,
       notice: clearMessages ? null : (notice ?? this.notice),
       error: clearMessages ? null : (error ?? this.error),
       signedOut: signedOut ?? this.signedOut,
@@ -64,6 +74,7 @@ class ProfileState extends Equatable {
     english,
     loading,
     saving,
+    uploading,
     notice,
     error,
     signedOut,
@@ -75,12 +86,81 @@ class ProfileCubit extends Cubit<ProfileState> {
   ProfileCubit({
     required AuthRepository authRepository,
     required PreferencesRepository preferences,
+    StorageRepository? storage,
+    HouseholdRepository? households,
   }) : _authRepository = authRepository,
        _preferences = preferences,
+       _storage = storage,
+       _households = households,
        super(const ProfileState());
 
   final AuthRepository _authRepository;
   final PreferencesRepository _preferences;
+  StorageRepository? _storage;
+  HouseholdRepository? _households;
+
+  StorageRepository get _storageRepository => _storage ??= StorageRepository();
+
+  HouseholdRepository get _householdRepository => _households ??=
+      FirestoreHouseholdRepository(authRepository: _authRepository);
+
+  /// Mirrors the avatar into Firestore (`users/{uid}`, member card).
+  /// Best effort: the Auth profile is already updated.
+  Future<void> _syncPhoto(String? url) async {
+    try {
+      await _householdRepository.updateUserPhoto(url);
+    } catch (_) {}
+  }
+
+  /// Uploads a photo picked on the device to Cloud Storage
+  /// (`users/{uid}/avatar/…`) and uses its download URL as the avatar.
+  Future<void> uploadPhoto({
+    required Uint8List bytes,
+    required String fileName,
+    String? contentType,
+  }) async {
+    if (state.saving) return;
+    final String? uid = _authRepository.currentUser?.uid;
+    if (uid == null) {
+      emit(state.copyWith(error: 'Увійдіть, щоб завантажити фото.'));
+      return;
+    }
+    final String? previousUrl = state.photoUrl;
+    emit(state.copyWith(saving: true, uploading: true, clearMessages: true));
+    try {
+      final String url = await _storageRepository.uploadAvatar(
+        uid: uid,
+        bytes: bytes,
+        fileName: fileName,
+        contentType: contentType,
+      );
+      await _authRepository.updatePhotoURL(url);
+      await _syncPhoto(url);
+      if (previousUrl != null && previousUrl != url) {
+        await _storageRepository.deleteByUrl(previousUrl);
+      }
+      emit(
+        state.copyWith(
+          saving: false,
+          uploading: false,
+          photoUrl: url,
+          notice: 'Фото завантажено у хмару',
+        ),
+      );
+    } on StorageException catch (e) {
+      emit(state.copyWith(saving: false, uploading: false, error: e.message));
+    } on AuthException catch (e) {
+      emit(state.copyWith(saving: false, uploading: false, error: e.message));
+    } catch (_) {
+      emit(
+        state.copyWith(
+          saving: false,
+          uploading: false,
+          error: 'Не вдалося завантажити фото. Спробуйте ще раз.',
+        ),
+      );
+    }
+  }
 
   Future<void> load() async {
     emit(state.copyWith(loading: true, clearMessages: true));
@@ -160,7 +240,12 @@ class ProfileCubit extends Cubit<ProfileState> {
     if (state.saving) return;
     emit(state.copyWith(saving: true, clearMessages: true));
     try {
+      final String? previousUrl = state.photoUrl;
       await _authRepository.updatePhotoURL(url);
+      await _syncPhoto(url);
+      if (previousUrl != null && previousUrl != url) {
+        await _storageRepository.deleteByUrl(previousUrl);
+      }
       emit(
         state.copyWith(
           saving: false,
@@ -188,7 +273,12 @@ class ProfileCubit extends Cubit<ProfileState> {
     }
     emit(state.copyWith(saving: true, clearMessages: true));
     try {
+      final String? previousUrl = state.photoUrl;
       await _authRepository.clearPhotoURL();
+      await _syncPhoto(null);
+      if (previousUrl != null) {
+        await _storageRepository.deleteByUrl(previousUrl);
+      }
       emit(
         state.copyWith(
           saving: false,

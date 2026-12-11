@@ -25,10 +25,19 @@ class TaskFormDialog extends StatefulWidget {
     this.title = 'Нове завдання',
     this.onSubmit,
     this.onCancel,
+    this.busy = false,
+    this.errorText,
   });
 
   final tc.TaskData? initialTask;
   final String title;
+
+  /// True while a state manager is saving the task: the save button shows
+  /// progress and ignores further taps.
+  final bool busy;
+
+  /// Error from the state manager (e.g. a rejected Firestore write).
+  final String? errorText;
 
   /// When provided, the dialog hands the result to this callback instead of
   /// popping the route. Used by [TaskDialogFlow] so editing can happen inside
@@ -65,7 +74,13 @@ class _TaskFormDialogState extends State<TaskFormDialog> {
       text: task?.dueDateText ?? _defaultDeadline(),
     );
     _category = task?.category ?? taskCategories.first;
-    _assignee = assigneeByInitials(task?.assigneeInitials ?? 'МД');
+    // New chores default to the signed-in member, otherwise the admin.
+    _assignee = task != null
+        ? assigneeByInitials(task.assigneeInitials)
+        : taskAssignees.firstWhere(
+            (TaskAssignee a) => a.initials == currentUserInitials,
+            orElse: () => taskAssignees.first,
+          );
     _status = task?.status ?? tc.TaskStatus.todo;
     _priority = task?.priority ?? tc.TaskPriority.medium;
   }
@@ -247,12 +262,22 @@ class _TaskFormDialogState extends State<TaskFormDialog> {
                 ),
               ],
             ),
+            if (widget.errorText != null) ...[
+              const SizedBox(height: 16),
+              Text(
+                widget.errorText!,
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: AppColors.dangerStrong,
+                ),
+              ),
+            ],
             const SizedBox(height: 24),
             AppDialogActions(
               cancelLabel: 'Скасувати',
-              confirmLabel: 'Зберегти завдання',
+              confirmLabel: widget.busy ? 'Збереження…' : 'Зберегти завдання',
               onCancel: widget.onCancel ?? () => Navigator.of(context).pop(),
-              onConfirm: _save,
+              onConfirm: widget.busy ? () {} : _save,
             ),
           ],
         ),

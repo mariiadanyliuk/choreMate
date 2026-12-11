@@ -22,7 +22,7 @@ import '../household/household_screen.dart';
 import '../profile/profile_screen.dart';
 import '../tasks/delete_task_dialog.dart';
 import '../tasks/task_dialog_flow.dart';
-import '../tasks/task_form_dialog.dart';
+import '../tasks/create_task_flow.dart';
 
 /// The dashboard app screen (list and kanban views from the Figma design).
 class DashboardScreen extends StatefulWidget {
@@ -137,13 +137,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _onAddTask() async {
+    final TasksCubit cubit = _resolveCubit();
     final tc.TaskData? created = await showAppModal<tc.TaskData>(
       context,
-      child: TaskFormDialog(title: 'Нове завдання'),
+      child: CreateTaskFlow(repository: cubit.repository),
     );
     if (created == null || !mounted) return;
-    await _resolveCubit().addTask(created);
-    if (!mounted) return;
+    cubit.applySaved(created);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -160,9 +160,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
       context,
       child: TaskDialogFlow(
         task: task,
+        repository: cubit.repository,
         onStatusChanged: (tc.TaskData updated) => cubit.updateTask(updated),
-        onSaved: (tc.TaskData updated) async {
-          await cubit.updateTask(updated);
+        onSaved: (tc.TaskData updated) {
+          cubit.applySaved(updated);
           if (!mounted) return;
           ScaffoldMessenger.of(context)
             ..hideCurrentSnackBar()

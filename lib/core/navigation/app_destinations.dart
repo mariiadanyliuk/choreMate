@@ -2,9 +2,14 @@ import '../widgets/app_sidebar.dart';
 
 /// Canonical sidebar navigation used by every signed-in screen, so the rail
 /// stays identical while moving between dashboard, household and profile.
-List<SidebarDestination> appSidebarDestinations({int overdueCount = 4}) {
+List<SidebarDestination> appSidebarDestinations({int overdueCount = 0}) {
   return [
-    SidebarDestination(label: 'Дашборд', glyph: '⊞', badgeCount: overdueCount),
+    SidebarDestination(
+      label: 'Дашборд',
+      glyph: '⊞',
+      // No «0» badge when nothing is overdue.
+      badgeCount: overdueCount > 0 ? overdueCount : null,
+    ),
     const SidebarDestination(label: 'Категорії', glyph: '⊟'),
     const SidebarDestination(label: 'Історія', glyph: '◷'),
     const SidebarDestination(label: 'Домогосподарство', glyph: '♡'),

@@ -225,6 +225,7 @@ void main() {
 
     await tester.tap(find.text('+ Додати завдання'));
     await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Полити квіти');
 
     await tester.tap(find.byType(AppDateChoiceField));
     await tester.pumpAndSettle();
@@ -237,7 +238,19 @@ void main() {
 
     expect(find.byType(AppDateTimePickerDialog), findsOneWidget);
     expect(find.text('Оберіть дату й час'), findsOneWidget);
+    // The picker opens over the task form on the same single scrim: no
+    // second blur/dim, and the form is hidden until the picker closes.
+    expect(find.byType(BackdropFilter), findsOneWidget);
+    final List<double> dims = tester
+        .widgetList<ModalBarrier>(find.byType(ModalBarrier))
+        .map((ModalBarrier b) => b.color?.a ?? 0)
+        .where((double a) => a > 0)
+        .toList();
+    expect(dims, hasLength(1));
+    expect(dims.single, closeTo(0.4, 0.01));
+    expect(find.text('Нове завдання'), findsNothing);
 
+    // Typed data must survive while the form is hidden.
     await tester.tap(find.text('15'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Обрати'));
@@ -250,6 +263,9 @@ void main() {
       ),
       findsOneWidget,
     );
+    // The form is back with the title typed before opening the picker.
+    expect(find.text('Нове завдання'), findsOneWidget);
+    expect(find.text('Полити квіти'), findsOneWidget);
   });
 
   testWidgets('create task dialog fits phone width', (tester) async {

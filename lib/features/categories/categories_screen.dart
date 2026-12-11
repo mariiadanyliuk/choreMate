@@ -14,6 +14,7 @@ import '../../core/widgets/app_page_route.dart';
 import '../../core/widgets/app_shell.dart';
 import '../../core/widgets/custom_text_field.dart';
 import '../../core/widgets/task_card.dart';
+import '../../repositories/category_repository.dart';
 import '../../repositories/preferences_repository.dart';
 import '../../repositories/task_repository.dart';
 import '../dashboard/dashboard_screen.dart';
@@ -99,6 +100,7 @@ class _CategoryDraft {
 class _CategoriesScreenState extends State<CategoriesScreen> {
   TasksCubit? _localCubit;
   PreferencesRepository? _localPreferences;
+  CategoryRepository? _localCategories;
   bool _initialized = false;
 
   /// True once the user changed something, so a late config restore cannot
@@ -163,17 +165,34 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     Navigator.of(context).pushReplacement(AppPageRoute(builder: (_) => screen));
   }
 
+  CategoryRepository _resolveCategories() {
+    try {
+      return context.read<CategoryRepository>();
+    } catch (_) {
+      return _localCategories ??= CategoryRepository(
+        preferences: _resolvePreferences(),
+      );
+    }
+  }
+
+  /// Firestore first (shared by the whole household), then the local config.
   Future<void> _restoreConfig() async {
-    final Map<String, dynamic>? config = await _resolvePreferences()
-        .getCategoriesConfig();
-    if (!mounted || config == null || _configTouched) return;
-    final List<TaskCategory>? restored = _categoriesFromConfig(config);
-    if (restored == null) return;
-    setState(() {
-      _categories
-        ..clear()
-        ..addAll(restored);
-    });
+    final CategoryRepository repository = _resolveCategories();
+    List<TaskCategory>? restored = await repository.fetchCategories();
+    if (restored == null) {
+      final Map<String, dynamic>? config = await repository.fetchLocalConfig();
+      if (config != null) restored = _categoriesFromConfig(config);
+    }
+    if (!mounted || _configTouched) return;
+    if (restored != null) {
+      setState(() {
+        _categories
+          ..clear()
+          ..addAll(restored!);
+      });
+    }
+    // First signed-in launch: publish the current zones to Firestore.
+    await repository.seedIfEmpty(List<TaskCategory>.of(_categories));
   }
 
   List<TaskCategory>? _categoriesFromConfig(Map<String, dynamic> config) {
@@ -234,19 +253,20 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     );
   }
 
-  Map<String, dynamic> _categoryToJson(TaskCategory category) {
-    return <String, dynamic>{
-      'emoji': category.emoji,
-      'name': category.name,
-      'description': category.description,
-      'color': category.color.toARGB32(),
-    };
-  }
-
   Future<void> _persistConfig() async {
-    await _resolvePreferences().saveCategoriesConfig(<String, dynamic>{
-      'categories': _categories.map(_categoryToJson).toList(),
-    });
+    try {
+      await _resolveCategories().saveCategories(
+        List<TaskCategory>.of(_categories),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Не вдалося зберегти категорії в хмарі'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   int _activeCount(List<TaskData> tasks, TaskCategory category) {

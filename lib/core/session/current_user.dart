@@ -1,4 +1,5 @@
 import '../../repositories/auth_repository.dart';
+import '../constants/task_assignees.dart';
 
 /// Read-only views of the signed-in Firebase user used by the shared widgets
 /// (sidebar card, top bar, task cards).
@@ -63,10 +64,19 @@ String initialsFromName(String name) {
 /// The demo tasks and household members use «МД» for the account owner
 /// (Марія Данилюк), so that slot always follows the signed-in account even
 /// when the account has a different display name.
+///
+/// Other household members show the photo stored on their member card in
+/// Firestore (see [householdAssignees]).
 String? currentUserPhotoFor(String assigneeInitials) {
   final String initials = assigneeInitials.trim().toUpperCase();
   if (initials == 'МД' || initials == currentUserInitials) {
     return currentUserPhotoUrl;
+  }
+  for (final TaskAssignee assignee in householdAssignees.value) {
+    if (assignee.initials.toUpperCase() == initials) {
+      final String? url = assignee.photoUrl;
+      return url == null || url.trim().isEmpty ? null : url;
+    }
   }
   return null;
 }

@@ -13,7 +13,10 @@ import 'bloc/profile_cubit.dart';
 import 'bloc/tasks_cubit.dart';
 import 'features/auth/login_screen.dart';
 import 'repositories/auth_repository.dart';
+import 'repositories/category_repository.dart';
+import 'repositories/household_repository.dart';
 import 'repositories/preferences_repository.dart';
+import 'repositories/storage_repository.dart';
 import 'repositories/task_repository.dart';
 
 /// Loads the Inter weights used on the auth screens before the first frame.
@@ -61,9 +64,25 @@ class ChoreMateApp extends StatelessWidget {
         RepositoryProvider<PreferencesRepository>(
           create: (_) => PreferencesRepository(),
         ),
+        RepositoryProvider<HouseholdRepository>(
+          create: (context) => FirestoreHouseholdRepository(
+            authRepository: context.read<AuthRepository>(),
+          ),
+        ),
+        RepositoryProvider<StorageRepository>(
+          create: (_) => StorageRepository(),
+        ),
         RepositoryProvider<TaskRepository>(
           create: (context) => TaskRepository(
             authRepository: context.read<AuthRepository>(),
+            preferences: context.read<PreferencesRepository>(),
+            households: context.read<HouseholdRepository>(),
+          ),
+        ),
+        RepositoryProvider<CategoryRepository>(
+          create: (context) => CategoryRepository(
+            authRepository: context.read<AuthRepository>(),
+            households: context.read<HouseholdRepository>(),
             preferences: context.read<PreferencesRepository>(),
           ),
         ),
@@ -77,6 +96,8 @@ class ChoreMateApp extends StatelessWidget {
             create: (context) => ProfileCubit(
               authRepository: context.read<AuthRepository>(),
               preferences: context.read<PreferencesRepository>(),
+              storage: context.read<StorageRepository>(),
+              households: context.read<HouseholdRepository>(),
             ),
           ),
           BlocProvider<TasksCubit>(
