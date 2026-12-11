@@ -1,0 +1,92 @@
+# CI/CD for choreMate (lab 7, task 2): Flutter Web → Firebase Hosting.
+#
+# push to main      → checks + prod build + deploy to the live site
+#                     https://choremate-app-md.web.app
+# pull request      → checks + prod build + deploy to a temporary preview URL
+# manual run        → same as push (Actions tab → «Run workflow»)
+#
+# The prod configuration (config/prod.json) is applied with
+# --dart-define-from-file, so no code is edited for the release build.
+
+name: CI/CD — Flutter Web → Firebase Hosting
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Never run two deploys of the same branch at once.
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build_and_deploy:
+    name: Analyze, test, build and deploy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+      pull-requests: write
+
+    steps:
+      # 1. Checkout: get the source code of the commit.
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # 2. Install the same Flutter version that is used locally.
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+
+      # 3. Dependencies.
+      - name: Install dependencies
+        run: flutter pub get
+
+      # 4. Automated checks. A failing step stops the workflow, so a broken
+      #    commit is never built or deployed.
+      - name: Static analysis
+        run: flutter analyze
+
+      - name: Tests
+        run: flutter test
+
+      # 5. Release web build with the prod configuration.
+      - name: Build web (prod)
+        run: flutter build web --release --dart-define-from-file=config/prod.json
+
+      # 6. Keep the build as a downloadable artifact of the run.
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: choremate-web-prod
+          path: build/web
+          retention-days: 7
+
+      # 7a. Deploy to the live site on push to main / manual run.
+      - name: Deploy to Firebase Hosting (live)
+        if: github.event_name != 'pull_request'
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_CHOREMATE_APP_MD }}
+          projectId: choremate-app-md
+          channelId: live
+
+      # 7b. Pull requests get a temporary preview URL instead (posted as a
+      #     comment on the PR). Skipped for forks, which have no secrets.
+      - name: Deploy preview (pull request)
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_CHOREMATE_APP_MD }}
+          projectId: choremate-app-md
+          expires: 7d

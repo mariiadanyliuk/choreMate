@@ -9,6 +9,7 @@ import 'firebase_options.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
 import 'bloc/auth_cubit.dart';
+import 'core/config/app_config.dart';
 import 'bloc/profile_cubit.dart';
 import 'bloc/tasks_cubit.dart';
 import 'features/auth/login_screen.dart';
@@ -43,13 +44,17 @@ void main() async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   await _preloadAuthFonts();
 
+  appLog('Starting with ${AppConfig.describe()}');
+
   await SentryFlutter.init((options) {
     options.dsn = 'https://450b9d97873cea4f71e6080776215136@o4512378920173568.ingest.de.sentry.io/4512378952351824';
+    // Errors from dev and prod builds are kept apart in Sentry.
+    options.environment = AppConfig.environment.name;
   }, appRunner: () => runApp(const ChoreMateApp()));
 
   await FirebaseAnalytics.instance.logEvent(
     name: 'lab4_testing',
-    parameters: {'platform': 'web'},
+    parameters: {'platform': 'web', 'environment': AppConfig.environment.name},
   );
 }
 
@@ -109,7 +114,21 @@ class ChoreMateApp extends StatelessWidget {
         ],
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
-          title: 'choreMate',
+          // Browser tab title: «choreMate (dev)» or «choreMate».
+          title: AppConfig.appName,
+          // «DEV» ribbon over every screen in the dev environment.
+          builder: (BuildContext context, Widget? child) {
+            final Widget app = child ?? const SizedBox.shrink();
+            if (!AppConfig.showEnvBanner) return app;
+            return Banner(
+              message: AppConfig.environment.name.toUpperCase(),
+              location: BannerLocation.bottomEnd,
+              textDirection: TextDirection.ltr,
+              layoutDirection: TextDirection.ltr,
+              color: const Color(0xFF2E7D32),
+              child: app,
+            );
+          },
           theme: ThemeData(
             fontFamily: 'SF Pro Display',
             scaffoldBackgroundColor: Colors.white,

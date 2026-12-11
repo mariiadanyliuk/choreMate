@@ -11,6 +11,7 @@ import '../models/task_firestore.dart';
 import 'auth_repository.dart';
 import 'household_repository.dart';
 import 'preferences_repository.dart';
+import '../core/config/app_config.dart';
 
 /// Repository for the main data object of the app — chores.
 ///
@@ -200,6 +201,7 @@ class TaskRepository {
             if (snapshot.metadata.isFromCache) continue;
             if (!seeded) {
               seeded = true;
+              appLog('Firestore: empty household, uploading local tasks');
               await _seed(collection);
               continue;
             }
@@ -214,13 +216,19 @@ class TaskRepository {
           );
           _cacheLoaded = true;
           await _saveCache();
+          appLog(
+            'Firestore: ${_cache.length} tasks '
+            '(fromCache=${snapshot.metadata.isFromCache})',
+          );
           yield List<TaskData>.unmodifiable(_cache);
         }
         return;
-      } catch (_) {
+      } catch (error) {
         // Permission denied / unavailable — continue with the local cache.
+        appLog('Firestore stream failed, using local cache: $error');
       }
     }
+    appLog('Tasks: local mode (Firebase unavailable or signed out)');
     yield await fetchTasks();
     yield* _changes.stream;
   }

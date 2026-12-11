@@ -40,3 +40,22 @@ A few resources to get you started if this is your first Flutter project:
 For help getting started with Flutter development, view the
 [online documentation](https://docs.flutter.dev/), which offers tutorials,
 samples, guidance on mobile development, and a full API reference.
+
+## Environments (dev / prod)
+
+Configuration lives in `config/dev.json` and `config/prod.json` and is read by
+`lib/core/config/app_config.dart` (`String.fromEnvironment` /
+`bool.fromEnvironment`). Switch environments without editing code:
+
+```bash
+# development: «DEV» ribbon, «choreMate (dev)» tab title, console logging
+flutter run -d chrome --web-port=5050 --dart-define-from-file=config/dev.json
+
+# production: no ribbon, «choreMate» title, no diagnostic logging
+flutter run -d chrome --web-port=5050 --dart-define-from-file=config/prod.json
+
+# release web build for Firebase Hosting
+flutter build web --dart-define-from-file=config/prod.json
+```
+
+Without `--dart-define-from-file` the dev values are used.

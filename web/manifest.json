@@ -1,6 +1,6 @@
 {
-    "name": "chores_organizer",
-    "short_name": "chores_organizer",
+    "name": "choreMate",
+    "short_name": "choreMate",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

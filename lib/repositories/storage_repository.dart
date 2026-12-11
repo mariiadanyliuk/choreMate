@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:firebase_storage/firebase_storage.dart';
 
+import '../core/config/app_config.dart';
+
 /// Thrown with a ready-to-show message when an upload fails.
 class StorageException implements Exception {
   const StorageException(this.message);
@@ -52,6 +54,7 @@ class StorageRepository {
       'users/$uid/avatar/${DateTime.now().millisecondsSinceEpoch}.$extension',
     );
     try {
+      appLog('Storage: uploading ${bytes.length} bytes to ${ref.fullPath}');
       await ref.putData(bytes, SettableMetadata(contentType: type));
       return await ref.getDownloadURL();
     } on FirebaseException catch (e) {

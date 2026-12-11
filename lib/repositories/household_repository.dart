@@ -8,6 +8,7 @@ import 'package:firebase_core/firebase_core.dart';
 
 import '../models/household.dart';
 import 'auth_repository.dart';
+import '../core/config/app_config.dart';
 
 /// Failure with a ready-to-show message (unknown invite code, offline…).
 class HouseholdException implements Exception {
@@ -142,8 +143,10 @@ class FirestoreHouseholdRepository implements HouseholdRepository {
       }
       _cachedUid = user.uid;
       _cachedHouseholdId = householdId;
+      appLog('Household: $householdId');
       return householdId;
-    } catch (_) {
+    } catch (error) {
+      appLog('Household lookup failed: $error');
       return null;
     }
   }
